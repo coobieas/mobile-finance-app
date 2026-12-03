@@ -68,7 +68,20 @@ describe('createPhotoClient', () => {
     expect(url).toBe('https://example.test/estimate');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ image: IMAGE, locale: 'ru' });
+    expect(init.headers).not.toHaveProperty('apikey');
     expect(client.demo).toBe(false);
+  });
+
+  it('sends the Supabase project key when there is one', async () => {
+    const fetch = respond(200, { items: [soup] });
+    const client = createPhotoClient({
+      endpoint: 'https://example.test/estimate',
+      apiKey: 'sb_publishable_test',
+      fetch,
+    });
+    await client.estimate(IMAGE);
+    const [, init] = (fetch.mock.calls[0] as unknown as [string, RequestInit]) ?? [];
+    expect(init.headers).toMatchObject({ apikey: 'sb_publishable_test' });
   });
 
   it('explains failures', async () => {

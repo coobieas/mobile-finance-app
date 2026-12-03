@@ -1,6 +1,6 @@
 /**
- * Contract with the photo recognition server (a Supabase Edge Function in front of a vision
- * model, see the MVP plan). The app sends
+ * Contract with the photo recognition server (the Supabase Edge Function in
+ * supabase/functions/estimate-photo, in front of a vision model). The app sends
  *   POST <endpoint>  { "image": { "base64": "...", "mimeType": "image/jpeg" }, "locale": "ru" }
  * and expects
  *   { "items": [{ "name": "Гречка отварная", "grams": 180, "kcal": 198, "protein": 7.6,
