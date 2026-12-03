@@ -42,9 +42,13 @@ describe('times', () => {
     expect(maskTimeInput('9')).toBe('9');
     expect(maskTimeInput('19')).toBe('19');
     expect(maskTimeInput('905')).toBe('9:05');
+    expect(maskTimeInput('730')).toBe('7:30');
+    expect(maskTimeInput('193')).toBe('19:3');
+    // Erasing the last digit of 09:00 keeps the hour where it was.
+    expect(maskTimeInput('09:0')).toBe('09:0');
     expect(maskTimeInput('1930')).toBe('19:30');
     expect(maskTimeInput('19:305')).toBe('19:30');
-    expect(maskTimeInput('9:0')).toBe('90');
+    expect(maskTimeInput('9:')).toBe('9');
   });
 
   it('finds meals that are on and have no valid time', () => {
