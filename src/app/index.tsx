@@ -1,6 +1,13 @@
 import { Redirect, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, type ColorValue } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ColorValue,
+} from 'react-native';
 
 import {
   useAddWater,
@@ -38,6 +45,19 @@ function Diary({ profile }: { profile: Profile }) {
   const previous = useDiary(addDays(date, -1));
   const entries = diary.data ?? [];
   const previousEntries = previous.data ?? [];
+
+  // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment.
+  if (diary.isPending) {
+    return (
+      <ScrollView
+        contentContainerStyle={styles.container}
+        contentInsetAdjustmentBehavior="automatic"
+      >
+        <DayHeader date={date} />
+        <ActivityIndicator style={styles.dayLoading} />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
@@ -300,6 +320,7 @@ const styles = StyleSheet.create({
   waterButton: { minWidth: 48 },
   dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dayTitle: { flex: 1, alignItems: 'center' },
+  dayLoading: { marginTop: 24 },
   arrow: {
     width: 44,
     height: 44,
