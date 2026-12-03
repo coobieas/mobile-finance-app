@@ -21,6 +21,12 @@ export const foodSourceValues = ['user', 'off', 'usda', 'recipe'] as const;
 export const mealValues = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const entryMethodValues = ['manual', 'quick', 'search', 'barcode', 'photo'] as const;
 
+/** Small key-value store for app state, e.g. the local user id before cloud sign-in. */
+export const appMeta = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 export const profiles = sqliteTable('profiles', {
   ...base,
   userId: text('user_id').notNull().unique(),
