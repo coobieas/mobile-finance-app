@@ -42,6 +42,7 @@ export interface ExportLabels {
   carbs: string;
   count: string;
   weight: string;
+  water: string;
   meals: Record<Meal, string>;
 }
 
@@ -53,15 +54,29 @@ export interface DayRow {
   carbs: number;
   count: number;
   weightKg: number | null;
+  waterMl: number | null;
 }
 
-/** One row per day that has entries or a weight, oldest first. */
-export function dayRows(entries: DiaryEntry[], weights: WeightLog[]): DayRow[] {
+/** One row per day that has entries, a weight or water, oldest first. */
+export function dayRows(
+  entries: DiaryEntry[],
+  weights: WeightLog[],
+  water: { localDate: LocalDate; ml: number }[] = [],
+): DayRow[] {
   const days = new Map<LocalDate, DayRow>();
   const day = (localDate: LocalDate) => {
     let row = days.get(localDate);
     if (!row) {
-      row = { localDate, kcal: 0, protein: 0, fat: 0, carbs: 0, count: 0, weightKg: null };
+      row = {
+        localDate,
+        kcal: 0,
+        protein: 0,
+        fat: 0,
+        carbs: 0,
+        count: 0,
+        weightKg: null,
+        waterMl: null,
+      };
       days.set(localDate, row);
     }
     return row;
@@ -75,11 +90,17 @@ export function dayRows(entries: DiaryEntry[], weights: WeightLog[]): DayRow[] {
     row.count++;
   }
   for (const w of weights) day(w.localDate).weightKg = w.weightKg;
+  for (const w of water) day(w.localDate).waterMl = w.ml;
   return [...days.values()].sort((a, b) => a.localDate.localeCompare(b.localDate));
 }
 
-export function daysCsv(entries: DiaryEntry[], weights: WeightLog[], l: ExportLabels): string {
-  const rows = dayRows(entries, weights).map((d) => [
+export function daysCsv(
+  entries: DiaryEntry[],
+  weights: WeightLog[],
+  water: { localDate: LocalDate; ml: number }[],
+  l: ExportLabels,
+): string {
+  const rows = dayRows(entries, weights, water).map((d) => [
     d.localDate,
     d.count ? formatNum(d.kcal) : null,
     d.count ? formatNum(d.protein, 1) : null,
@@ -87,8 +108,9 @@ export function daysCsv(entries: DiaryEntry[], weights: WeightLog[], l: ExportLa
     d.count ? formatNum(d.carbs, 1) : null,
     String(d.count),
     d.weightKg == null ? null : formatNum(d.weightKg, 1),
+    d.waterMl == null ? null : formatNum(d.waterMl),
   ]);
-  return toCsv([[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count, l.weight], ...rows]);
+  return toCsv([[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count, l.weight, l.water], ...rows]);
 }
 
 /** Every entry on its own row, by day and then in meal order, as the diary shows them. */

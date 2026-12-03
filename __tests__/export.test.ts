@@ -30,6 +30,7 @@ const labels: ExportLabels = {
   carbs: 'Углеводы, г',
   count: 'Число записей',
   weight: 'Вес, кг',
+  water: 'Вода, мл',
   meals: { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' },
 };
 
@@ -97,8 +98,13 @@ describe('days table', () => {
     entry({ localDate: '2026-12-02', meal: 'dinner', kcal: 300, protein: 10, fat: 5, carbs: 40 }),
   ];
 
-  it('adds up each day and puts the weight beside it', () => {
-    expect(dayRows(entries, [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)])).toEqual([
+  it('adds up each day and puts the weight and water beside it', () => {
+    const rows = dayRows(
+      entries,
+      [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)],
+      [{ localDate: '2026-12-01', ml: 1500 }],
+    );
+    expect(rows).toEqual([
       {
         localDate: '2026-12-01',
         kcal: 180,
@@ -107,6 +113,7 @@ describe('days table', () => {
         carbs: 32,
         count: 1,
         weightKg: null,
+        waterMl: 1500,
       },
       {
         localDate: '2026-12-02',
@@ -116,17 +123,29 @@ describe('days table', () => {
         carbs: 100,
         count: 2,
         weightKg: 72.35,
+        waterMl: null,
       },
-      { localDate: '2026-12-03', kcal: 0, protein: 0, fat: 0, carbs: 0, count: 0, weightKg: 72.1 },
+      {
+        localDate: '2026-12-03',
+        kcal: 0,
+        protein: 0,
+        fat: 0,
+        carbs: 0,
+        count: 0,
+        weightKg: 72.1,
+        waterMl: null,
+      },
     ]);
   });
 
   it('writes numbers with a decimal comma and leaves a day without food blank', () => {
-    expect(lines(daysCsv(entries, [weight('2026-12-03', 72.1)], labels))).toEqual([
-      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг',
-      '2026-12-01;180;6;3,3;32;1;',
-      '2026-12-02;800;30;15;100;2;',
-      '2026-12-03;;;;;0;72,1',
+    const water = [{ localDate: '2026-12-04', ml: 750 }];
+    expect(lines(daysCsv(entries, [weight('2026-12-03', 72.1)], water, labels))).toEqual([
+      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл',
+      '2026-12-01;180;6;3,3;32;1;;',
+      '2026-12-02;800;30;15;100;2;;',
+      '2026-12-03;;;;;0;72,1;',
+      '2026-12-04;;;;;0;;750',
     ]);
   });
 });

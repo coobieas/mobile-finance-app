@@ -7,6 +7,7 @@ import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry, type NewDiaryEntry } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { addWater } from '@/repositories/water';
 import { addWeight } from '@/repositories/weight';
 import { shareCsvFile } from '@/services/share-file';
 
@@ -50,6 +51,8 @@ describe('ExportScreen', () => {
     await addEntry(db, soup(today, 'Хлеб'));
     await addEntry(db, soup(addDays(today, -40), 'Давно'));
     await addWeight(db, TEST_USER, 71.4, today);
+    await addWater(db, TEST_USER, today, 250);
+    await addWater(db, TEST_USER, today, 500);
     await renderWithApp(<ExportScreen />, db);
 
     await fireEvent.press(screen.getByText('Выгрузить итоги'));
@@ -57,8 +60,8 @@ describe('ExportScreen', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const [text, fileName, title] = shared();
     expect(text.split('\r\n')).toEqual([
-      '﻿Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг',
-      `${today};300;12;11;40;2;71,4`,
+      '﻿Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл',
+      `${today};300;12;11;40;2;71,4;750`,
       '',
     ]);
     expect(fileName).toBe(`calorie-diary-days-${addDays(today, -29)}-${today}.csv`);

@@ -8,6 +8,13 @@ import {
   type ReminderSettings,
 } from '@/features/reminders/model';
 import { getMeta, setMeta } from '@/repositories/meta';
+import {
+  addWater,
+  listDailyWater,
+  removeLastWater,
+  waterForDay,
+  type DayWater,
+} from '@/repositories/water';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
 import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
@@ -83,6 +90,8 @@ export const queryKeys = {
   /** Under the foods key, so editing or deleting a food refreshes the list. */
   favoriteFoods: (userId: string) => ['foods', userId, 'favorites'] as const,
   reminders: ['reminders'] as const,
+  waterAll: (userId: string) => ['water', userId] as const,
+  water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
 };
 
 export function useProfile() {
@@ -513,7 +522,7 @@ export function useExportBackup() {
 /** Every stored day sorts after it, so it stands for "from the first day". */
 const FIRST_DAY: LocalDate = '0000-01-01';
 
-/** Entries and weights for a table export; `from: null` means everything ever logged. */
+/** Entries, weights and water for a table export; `from: null` means everything ever logged. */
 export function useDiaryExport() {
   const db = useDb();
   const userId = useUserId();
@@ -524,9 +533,10 @@ export function useDiaryExport() {
     }: {
       from: LocalDate | null;
       to: LocalDate;
-    }): Promise<{ entries: DiaryEntry[]; weights: WeightLog[] }> => ({
+    }): Promise<{ entries: DiaryEntry[]; weights: WeightLog[]; water: DayWater[] }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
+      water: await listDailyWater(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -568,5 +578,35 @@ export function useSaveReminderSettings() {
     mutationFn: (settings: ReminderSettings) =>
       setMeta(db, REMINDERS_META_KEY, JSON.stringify(settings)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.reminders }),
+  });
+}
+
+/** Water of the day, ml. */
+export function useWater(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.water(userId, date),
+    queryFn: () => waterForDay(db, userId, date),
+  });
+}
+
+export function useAddWater() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, ml }: { date: LocalDate; ml: number }) => addWater(db, userId, date, ml),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.waterAll(userId) }),
+  });
+}
+
+export function useRemoveLastWater() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (date: LocalDate) => removeLastWater(db, userId, date),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.waterAll(userId) }),
   });
 }

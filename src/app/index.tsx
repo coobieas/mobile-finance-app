@@ -2,9 +2,17 @@ import { Redirect, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ColorValue } from 'react-native';
 
-import { useCopyEntries, useDiary, useProfile } from '@/data/hooks';
+import {
+  useAddWater,
+  useCopyEntries,
+  useDiary,
+  useProfile,
+  useRemoveLastWater,
+  useWater,
+} from '@/data/hooks';
 import { mealValues, type DiaryEntry, type Meal, type Profile } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
+import { GLASS_ML, waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
@@ -45,7 +53,44 @@ function Diary({ profile }: { profile: Profile }) {
           previous={diary.isSuccess ? previousEntries.filter((e) => e.meal === meal) : []}
         />
       ))}
+      <WaterCard date={date} />
     </ScrollView>
+  );
+}
+
+/** Water of the day in glasses: one tap adds a glass, the minus takes the last one back. */
+function WaterCard({ date }: { date: LocalDate }) {
+  const { t } = useTranslation();
+  const water = useWater(date);
+  const add = useAddWater();
+  const remove = useRemoveLastWater();
+  const ml = water.data ?? 0;
+  const amount = waterAmount(ml);
+  const text = t(`water.${amount.unit}`, { value: amount.value });
+
+  return (
+    <Card style={styles.water}>
+      <View accessible accessibilityLabel={t('water.label', { amount: text })} style={styles.flex}>
+        <AppText variant="caption">{t('water.title')}</AppText>
+        <AppText variant="heading">{text}</AppText>
+      </View>
+      <Button
+        variant="secondary"
+        title="−"
+        accessibilityLabel={t('water.remove')}
+        disabled={ml === 0}
+        loading={remove.isPending}
+        onPress={() => remove.mutate(date)}
+        style={styles.waterButton}
+      />
+      <Button
+        variant="secondary"
+        title={t('water.add', { ml: GLASS_ML })}
+        accessibilityLabel={t('water.addLabel', { ml: GLASS_ML })}
+        loading={add.isPending}
+        onPress={() => add.mutate({ date, ml: GLASS_ML })}
+      />
+    </Card>
   );
 }
 
@@ -250,6 +295,9 @@ function MealSection({
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 32 },
+  flex: { flex: 1 },
+  water: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  waterButton: { minWidth: 48 },
   dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dayTitle: { flex: 1, alignItems: 'center' },
   arrow: {

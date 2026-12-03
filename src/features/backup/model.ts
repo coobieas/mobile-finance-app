@@ -7,6 +7,7 @@ import {
   foods,
   profiles,
   recipeItems,
+  waterLogs,
   weightLogs,
   type DiaryEntry,
   type Favorite,
@@ -14,12 +15,16 @@ import {
   type FoodPortion,
   type Profile,
   type RecipeItem,
+  type WaterLog,
   type WeightLog,
 } from '@/db/schema';
 
 /** Marks a file as this app's backup, so a random JSON file is not taken for one. */
 export const BACKUP_APP = 'calorie-diary';
-/** Bump when a change to the file can no longer be read by older app versions. */
+/**
+ * Bump when a change to the file can no longer be read by older app versions. A new table
+ * needs no bump: older versions skip tables they do not know.
+ */
 export const BACKUP_FORMAT = 1;
 
 /** Tables in the order they are restored: foods before the rows that point to them. */
@@ -31,6 +36,7 @@ export const BACKUP_TABLES = {
   recipeItems,
   diaryEntries,
   favorites,
+  waterLogs,
 } as const;
 
 export type BackupTable = keyof typeof BACKUP_TABLES;
@@ -43,6 +49,7 @@ export interface BackupData {
   recipeItems: RecipeItem[];
   diaryEntries: DiaryEntry[];
   favorites: Favorite[];
+  waterLogs: WaterLog[];
 }
 
 export interface Backup {
@@ -156,6 +163,7 @@ export interface RestoreSummary {
   foods: number;
   weights: number;
   favorites: number;
+  water: number;
   profile: boolean;
 }
 
@@ -164,5 +172,6 @@ export const emptySummary = (): RestoreSummary => ({
   foods: 0,
   weights: 0,
   favorites: 0,
+  water: 0,
   profile: false,
 });

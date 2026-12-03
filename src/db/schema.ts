@@ -144,6 +144,19 @@ export const favorites = sqliteTable(
   (t) => [index('favorites_user_idx').on(t.userId, t.lastUsedAt)],
 );
 
+/** One row per glass or bottle, so the last one can be taken back and two phones never clash. */
+export const waterLogs = sqliteTable(
+  'water_logs',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone. */
+    localDate: text('local_date').notNull(),
+    ml: integer('ml').notNull(),
+  },
+  (t) => [index('water_logs_user_date_idx').on(t.userId, t.localDate)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -151,6 +164,7 @@ export type FoodPortion = typeof foodPortions.$inferSelect;
 export type RecipeItem = typeof recipeItems.$inferSelect;
 export type DiaryEntry = typeof diaryEntries.$inferSelect;
 export type Favorite = typeof favorites.$inferSelect;
+export type WaterLog = typeof waterLogs.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

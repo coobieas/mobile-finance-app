@@ -8,6 +8,7 @@ import {
   foods,
   profiles,
   recipeItems,
+  waterLogs,
   weightLogs,
 } from '@/db/schema';
 import {
@@ -45,6 +46,7 @@ export async function exportBackup(
       .all(),
     diaryEntries: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, userId)).all(),
     favorites: await db.select().from(favorites).where(eq(favorites.userId, userId)).all(),
+    waterLogs: await db.select().from(waterLogs).where(eq(waterLogs.userId, userId)).all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -188,6 +190,11 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
         summary.favorites++;
       }
     }
+
+    // Each glass is its own row, so water simply merges by id.
+    for (const row of data.waterLogs) {
+      if (upsertById(tx, waterLogs, { ...row, userId })) summary.water++;
+    }
   });
   return summary;
 }
@@ -197,7 +204,8 @@ type IdTable =
   | typeof recipeItems
   | typeof diaryEntries
   | typeof weightLogs
-  | typeof favorites;
+  | typeof favorites
+  | typeof waterLogs;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {
