@@ -69,6 +69,9 @@ export default function BarcodeScanScreen() {
   };
 
   const findTyped = () => {
+    // The keyboard's search key works while the button is disabled: one lookup at a time, or
+    // the same product could be downloaded and saved twice.
+    if (lookup.isPending) return;
     const barcode = normalizeBarcode(typed);
     setTypedInvalid(!barcode);
     if (barcode) find(barcode);
