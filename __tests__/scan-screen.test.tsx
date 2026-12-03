@@ -159,6 +159,23 @@ describe('BarcodeScanScreen', () => {
     expect(off.getProduct).toHaveBeenCalledWith(CODE);
   });
 
+  it('looks a typed code up once while the keyboard search key is pressed again', async () => {
+    let answer: (product: OffProduct) => void = () => {};
+    const off = offWith(() => new Promise((resolve) => (answer = resolve)));
+    await renderWithApp(<BarcodeScanScreen />, db, off);
+
+    const input = screen.getByLabelText('Цифры под штрихкодом');
+    await fireEvent.changeText(input, CODE);
+    await fireEvent(input, 'submitEditing');
+    await waitFor(() => expect(off.getProduct).toHaveBeenCalledTimes(1));
+    await fireEvent(input, 'submitEditing');
+    answer(kefir);
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(off.getProduct).toHaveBeenCalledTimes(1);
+    expect(await getUserFoodByBarcode(db, TEST_USER, CODE)).toMatchObject({ source: 'off' });
+  });
+
   it('toggles the torch', async () => {
     await renderWithApp(<BarcodeScanScreen />, db);
     expect(screen.getByTestId('barcode-camera').props.enableTorch).toBe(false);
