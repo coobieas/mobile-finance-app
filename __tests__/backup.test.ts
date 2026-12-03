@@ -1,0 +1,268 @@
+/**
+ * @jest-environment node
+ */
+import { diaryEntries, foods, weightLogs } from '@/db/schema';
+import { BACKUP_FORMAT, backupFileName, parseBackup, type Backup } from '@/features/backup/model';
+import { exportBackup, restoreBackup } from '@/repositories/backup';
+import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
+import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
+import { createFood, listPortions, saveOffProduct, searchUserFoods } from '@/repositories/foods';
+import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
+import { getRecipe, saveRecipe } from '@/repositories/recipes';
+import type { Db } from '@/repositories/types';
+import { listWeights, setWeightForDay } from '@/repositories/weight';
+import type { OffProduct } from '@/services/off/parse';
+
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+
+const OLD_PHONE = 'user-old';
+const NEW_PHONE = 'user-new';
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 9, minute));
+const per100 = { kcal100: 110, protein100: 4.2, fat100: 1.1, carbs100: 21.3 };
+const kefir: OffProduct = {
+  barcode: '4600000000017',
+  name: 'Кефир',
+  brand: 'Ферма',
+  per100: { kcal100: 53, protein100: 3, fat100: 2.5, carbs100: 4 },
+  isLiquid: true,
+  incomplete: false,
+  portions: [{ label: '1 стакан', grams: 200 }],
+};
+const profile = (userId: string, targetKcal: number): ProfileInput => ({
+  userId,
+  sex: 'female',
+  birthDate: '1995-04-10',
+  heightCm: 165,
+  activityLevel: 'light',
+  goal: 'lose',
+  targetKcal,
+  proteinG: 120,
+  fatG: 50,
+  carbsG: 170,
+  macrosCustom: false,
+});
+const entry = (userId: string, name: string, foodRef: string | null = null) => ({
+  userId,
+  localDate: '2026-12-03',
+  eatenAt: at(0).toISOString(),
+  meal: 'breakfast' as const,
+  foodRef,
+  name,
+  grams: 200,
+  kcal: 220,
+  protein: 8.4,
+  fat: 2.2,
+  carbs: 42.6,
+  method: 'search' as const,
+});
+
+/** Export → file text → parse, as the app does between two phones. */
+async function backupOf(db: Db, userId: string): Promise<Backup> {
+  const parsed = parseBackup(JSON.stringify(await exportBackup(db, userId, at(30))));
+  if (!parsed.ok) throw new Error(parsed.problem);
+  return parsed.backup;
+}
+
+let oldPhone: Db;
+let newPhone: Db;
+
+beforeEach(async () => {
+  oldPhone = await createTestDb();
+  newPhone = await createTestDb();
+});
+
+describe('backup and restore', () => {
+  it('moves everything to a new phone under its user id', async () => {
+    await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(0));
+    await setWeightForDay(oldPhone, OLD_PHONE, 64.5, '2026-12-03', at(0));
+    const buckwheat = await createFood(
+      oldPhone,
+      OLD_PHONE,
+      { ...per100, name: 'Гречка', brand: null },
+      [{ label: '1 порция', grams: 180 }],
+      at(1),
+    );
+    const milk = await saveOffProduct(oldPhone, OLD_PHONE, kefir, 'Продукт', at(2));
+    const recipeId = await saveRecipe(oldPhone, OLD_PHONE, {
+      name: 'Каша',
+      items: [{ foodRef: `food:${buckwheat.id}`, grams: 100 }],
+      per100,
+      yieldGrams: null,
+      servings: 2,
+      portions: [],
+    });
+    await addEntry(oldPhone, entry(OLD_PHONE, 'Гречка', `food:${buckwheat.id}`), at(3));
+    await setFavorite(oldPhone, OLD_PHONE, `food:${milk.id}`, true, at(4));
+
+    const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    expect(summary).toEqual({ entries: 1, foods: 3, weights: 1, favorites: 1, profile: true });
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1610 });
+    expect((await listWeights(newPhone, NEW_PHONE)).map((w) => w.weightKg)).toEqual([64.5]);
+    expect(await listEntriesByDate(newPhone, NEW_PHONE, '2026-12-03')).toEqual([
+      expect.objectContaining({ name: 'Гречка', foodRef: `food:${buckwheat.id}` }),
+    ]);
+    expect((await searchUserFoods(newPhone, NEW_PHONE, 'греч')).map((f) => f.name)).toEqual([
+      'Гречка',
+    ]);
+    expect(await listPortions(newPhone, buckwheat.id)).toEqual([
+      expect.objectContaining({ label: '1 порция', grams: 180 }),
+    ]);
+    const recipe = await getRecipe(newPhone, recipeId);
+    expect(recipe?.ingredients.map((i) => i.food?.name)).toEqual(['Гречка']);
+    expect((await listFavoriteFoods(newPhone, NEW_PHONE)).map((f) => f.name)).toEqual(['Кефир']);
+    // Nothing is left under the old phone's user id.
+    expect(await getProfile(newPhone, OLD_PHONE)).toBeNull();
+  });
+
+  it('changes nothing when the same backup is restored again', async () => {
+    await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(0));
+    await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(1));
+    const backup = await backupOf(oldPhone, OLD_PHONE);
+    restoreBackup(newPhone, NEW_PHONE, backup);
+    expect(restoreBackup(newPhone, NEW_PHONE, backup)).toEqual({
+      entries: 0,
+      foods: 0,
+      weights: 0,
+      favorites: 0,
+      profile: false,
+    });
+    expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);
+  });
+
+  it('keeps the newer version of each row, deletions included', async () => {
+    const kept = await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(0));
+    const removed = await addEntry(oldPhone, entry(OLD_PHONE, 'Печенье'), at(0));
+    const edited = await addEntry(oldPhone, entry(OLD_PHONE, 'Суп'), at(0));
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    // Later, on the old phone: the cookie is deleted. On the new one: the soup is edited.
+    await deleteEntry(oldPhone, removed.id, at(5));
+    await updateEntry(newPhone, edited.id, { kcal: 300 }, at(6));
+    await updateEntry(oldPhone, edited.id, { kcal: 250 }, at(4));
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    const rows = await listEntriesByDate(newPhone, NEW_PHONE, '2026-12-03');
+    expect(rows.map((r) => r.name).sort()).toEqual(['Омлет', 'Суп']);
+    expect(rows.find((r) => r.id === edited.id)?.kcal).toBe(300);
+    expect(rows.find((r) => r.id === kept.id)).toBeTruthy();
+  });
+
+  it('does not duplicate an Open Food Facts product the new phone already has', async () => {
+    const oldKefir = await saveOffProduct(oldPhone, OLD_PHONE, kefir, 'Продукт', at(0));
+    await addEntry(oldPhone, entry(OLD_PHONE, 'Кефир', `food:${oldKefir.id}`), at(1));
+    await setFavorite(oldPhone, OLD_PHONE, `food:${oldKefir.id}`, true, at(1));
+    const newKefir = await saveOffProduct(newPhone, NEW_PHONE, kefir, 'Продукт', at(2));
+
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    const live = await newPhone.select().from(foods).all();
+    expect(live.map((f) => f.id)).toEqual([newKefir.id]);
+    expect(await listPortions(newPhone, newKefir.id)).toHaveLength(1);
+    const [restored] = await listEntriesByDate(newPhone, NEW_PHONE, '2026-12-03');
+    expect(restored?.foodRef).toBe(`food:${newKefir.id}`);
+    expect((await listFavoriteFoods(newPhone, NEW_PHONE)).map((f) => f.id)).toEqual([newKefir.id]);
+  });
+
+  it('keeps one weight per day and one profile, the newer one', async () => {
+    await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(5));
+    await setWeightForDay(oldPhone, OLD_PHONE, 64.5, '2026-12-03', at(5));
+    await saveProfile(newPhone, profile(NEW_PHONE, 2000), at(1));
+    await setWeightForDay(newPhone, NEW_PHONE, 66, '2026-12-03', at(1));
+
+    const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    expect(summary).toMatchObject({ weights: 1, profile: true });
+    expect(await newPhone.select().from(weightLogs).all()).toEqual([
+      expect.objectContaining({ weightKg: 64.5 }),
+    ]);
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1610 });
+
+    // An older backup no longer overrides what the new phone has.
+    await saveProfile(newPhone, profile(NEW_PHONE, 1800), at(9));
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1800 });
+  });
+
+  it('writes nothing when one row fails', async () => {
+    await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(0));
+    await setWeightForDay(oldPhone, OLD_PHONE, 64.5, '2026-12-03', at(0));
+    const backup = await backupOf(oldPhone, OLD_PHONE);
+    // Weights are written after diary entries; this one breaks a NOT NULL column.
+    const [weight] = backup.data.weightLogs;
+    if (!weight) throw new Error('expected a weight');
+    backup.data.weightLogs.push({ ...weight, id: 'broken', localDate: null } as never);
+    expect(() => restoreBackup(newPhone, NEW_PHONE, backup)).toThrow();
+    expect(await newPhone.select().from(diaryEntries).all()).toEqual([]);
+    expect(await newPhone.select().from(weightLogs).all()).toEqual([]);
+  });
+});
+
+describe('parseBackup', () => {
+  const valid = () => ({
+    app: 'calorie-diary',
+    format: BACKUP_FORMAT,
+    exportedAt: '2026-12-03T09:00:00.000Z',
+    data: {
+      diaryEntries: [
+        {
+          ...entry('u', 'Омлет'),
+          id: 'e1',
+          createdAt: '2026-12-03T09:00:00.000Z',
+          updatedAt: '2026-12-03T09:00:00.000Z',
+          deletedAt: null,
+        },
+      ],
+    },
+  });
+
+  it('accepts a backup, drops unknown keys and fills missing tables', () => {
+    const file = valid();
+    (file.data.diaryEntries[0] as Record<string, unknown>).mood = 'happy';
+    const parsed = parseBackup(JSON.stringify(file));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.data.diaryEntries[0]).not.toHaveProperty('mood');
+    expect(parsed.backup.data.foods).toEqual([]);
+  });
+
+  it('lets column defaults fill missing values', () => {
+    const file = valid();
+    const row = file.data.diaryEntries[0] as Record<string, unknown>;
+    delete row.protein;
+    const parsed = parseBackup(JSON.stringify(file));
+    expect(parsed.ok && parsed.backup.data.diaryEntries[0]).not.toHaveProperty('protein');
+  });
+
+  it.each([
+    ['not JSON', 'hello', 'not_backup'],
+    ['another app', JSON.stringify({ app: 'other', format: 1, data: {} }), 'not_backup'],
+    [
+      'a newer app version',
+      JSON.stringify({ ...valid(), format: BACKUP_FORMAT + 1 }),
+      'newer_format',
+    ],
+    ['no format', JSON.stringify({ ...valid(), format: 'one' }), 'corrupt'],
+    ['no data', JSON.stringify({ ...valid(), data: [] }), 'corrupt'],
+    ['a table that is not a list', JSON.stringify({ ...valid(), data: { foods: {} } }), 'corrupt'],
+  ])('rejects %s', (_name, text, problem) => {
+    expect(parseBackup(text)).toEqual({ ok: false, problem });
+  });
+
+  it.each([
+    ['a missing required value', { name: undefined }],
+    ['a wrong type', { kcal: '220' }],
+    ['a value outside the list', { meal: 'brunch' }],
+    ['an empty id', { id: '' }],
+  ])('rejects a row with %s', (_name, change) => {
+    const file = valid();
+    Object.assign(file.data.diaryEntries[0] as object, change);
+    expect(parseBackup(JSON.stringify(file))).toEqual({ ok: false, problem: 'corrupt' });
+  });
+
+  it('names files by day', () => {
+    expect(backupFileName('2026-12-03')).toBe('calorie-diary-2026-12-03.json');
+  });
+});

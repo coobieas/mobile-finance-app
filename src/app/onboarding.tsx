@@ -308,6 +308,15 @@ function OnboardingFlow({
           />
         )}
       </View>
+
+      {!profile && stepIndex === 0 ? (
+        <Button
+          variant="ghost"
+          title={t('onboarding.restore')}
+          onPress={() => router.push('/backup')}
+          style={styles.restore}
+        />
+      ) : null}
     </ScrollView>
   );
 }
@@ -334,5 +343,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   customRow: { gap: 4, alignItems: 'flex-start' },
+  restore: { alignSelf: 'flex-start' },
   error: { fontSize: 14 },
 });

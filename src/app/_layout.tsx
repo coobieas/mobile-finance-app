@@ -89,6 +89,7 @@ export default function RootLayout() {
                 <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
                 <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
                 <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
+                <Stack.Screen name="backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
                 <Stack.Screen
                   name="entry/[id]"

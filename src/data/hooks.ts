@@ -1,9 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { DiaryEntry } from '@/db/schema';
+import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
 import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
+import { exportBackup, restoreBackup } from '@/repositories/backup';
 import {
   addEntry,
   copyEntries,
@@ -471,5 +473,36 @@ export function useCopyEntries() {
     mutationFn: ({ entries, toDate }: { entries: DiaryEntry[]; toDate: LocalDate }) =>
       copyEntries(db, entries, toDate),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
+/** The person's data as the text of a backup file. */
+export function useExportBackup() {
+  const db = useDb();
+  const userId = useUserId();
+  return useMutation({
+    mutationFn: async () => JSON.stringify(await exportBackup(db, userId)),
+  });
+}
+
+export class BackupFileError extends Error {
+  constructor(readonly problem: BackupProblem) {
+    super(`Backup file: ${problem}`);
+  }
+}
+
+/** Merges a backup file's text into the data; throws BackupFileError for a bad file. */
+export function useRestoreBackup() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (text: string) => {
+      const parsed = parseBackup(text);
+      if (!parsed.ok) throw new BackupFileError(parsed.problem);
+      return restoreBackup(db, userId, parsed.backup);
+    },
+    // Any screen may show restored data.
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }

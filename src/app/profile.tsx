@@ -172,6 +172,12 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
           </Card>
         </>
       ) : null}
+
+      <Button
+        variant="secondary"
+        title={t('profile.backup')}
+        onPress={() => router.push('/backup')}
+      />
     </ScrollView>
   );
 }
