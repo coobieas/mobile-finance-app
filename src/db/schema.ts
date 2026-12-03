@@ -1,0 +1,139 @@
+import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+/**
+ * Local-first schema. Rules that keep a later cloud sync simple:
+ * - primary keys are UUIDs generated on the device;
+ * - every row has created_at / updated_at / deleted_at (soft delete);
+ * - every user-owned row has user_id (the anonymous Supabase user later on).
+ * Timestamps are ISO 8601 strings in UTC.
+ */
+const base = {
+  id: text('id').primaryKey(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+};
+
+export const sexValues = ['male', 'female'] as const;
+export const activityValues = ['sedentary', 'light', 'moderate', 'high', 'very_high'] as const;
+export const goalValues = ['lose', 'maintain', 'gain'] as const;
+export const foodSourceValues = ['user', 'off', 'usda', 'recipe'] as const;
+export const mealValues = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
+export const entryMethodValues = ['manual', 'quick', 'search', 'barcode', 'photo'] as const;
+
+export const profiles = sqliteTable('profiles', {
+  ...base,
+  userId: text('user_id').notNull().unique(),
+  sex: text('sex', { enum: sexValues }).notNull(),
+  birthDate: text('birth_date').notNull(),
+  heightCm: real('height_cm').notNull(),
+  activityLevel: text('activity_level', { enum: activityValues }).notNull(),
+  goal: text('goal', { enum: goalValues }).notNull(),
+  targetKcal: integer('target_kcal').notNull(),
+  proteinG: integer('protein_g').notNull(),
+  fatG: integer('fat_g').notNull(),
+  carbsG: integer('carbs_g').notNull(),
+  /** true when the user edited macros by hand; then we stop recalculating them. */
+  macrosCustom: integer('macros_custom', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const weightLogs = sqliteTable(
+  'weight_logs',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone at the moment of logging. */
+    localDate: text('local_date').notNull(),
+    weightKg: real('weight_kg').notNull(),
+  },
+  (t) => [index('weight_logs_user_date_idx').on(t.userId, t.localDate)],
+);
+
+export const foods = sqliteTable(
+  'foods',
+  {
+    ...base,
+    userId: text('user_id'),
+    source: text('source', { enum: foodSourceValues }).notNull(),
+    /** Id in the source system, e.g. the Open Food Facts barcode or USDA fdcId. */
+    sourceRef: text('source_ref'),
+    /** Normalised GTIN-13. */
+    barcode: text('barcode'),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    /** Nutrition per 100 g (per 100 ml when isLiquid). */
+    kcal100: real('kcal_100').notNull(),
+    protein100: real('protein_100').notNull(),
+    fat100: real('fat_100').notNull(),
+    carbs100: real('carbs_100').notNull(),
+    isLiquid: integer('is_liquid', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [index('foods_barcode_idx').on(t.barcode)],
+);
+
+export const foodPortions = sqliteTable('food_portions', {
+  ...base,
+  foodId: text('food_id')
+    .notNull()
+    .references(() => foods.id),
+  /** Human label, e.g. "1 шт." or "1 ст. л.". */
+  label: text('label').notNull(),
+  grams: real('grams').notNull(),
+});
+
+export const recipeItems = sqliteTable('recipe_items', {
+  ...base,
+  /** A recipe is a row in foods with source = 'recipe'. */
+  recipeId: text('recipe_id')
+    .notNull()
+    .references(() => foods.id),
+  /** builtin:<id> or food:<uuid>, see FoodRef. */
+  foodRef: text('food_ref').notNull(),
+  grams: real('grams').notNull(),
+});
+
+export const diaryEntries = sqliteTable(
+  'diary_entries',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone; day totals are grouped by this. */
+    localDate: text('local_date').notNull(),
+    /** Exact moment in UTC. */
+    eatenAt: text('eaten_at').notNull(),
+    meal: text('meal', { enum: mealValues }).notNull(),
+    /** null for "quick calories" without a product. */
+    foodRef: text('food_ref'),
+    /** Snapshot of the name and nutrition at the moment of logging. */
+    name: text('name').notNull(),
+    grams: real('grams'),
+    kcal: real('kcal').notNull(),
+    protein: real('protein').notNull().default(0),
+    fat: real('fat').notNull().default(0),
+    carbs: real('carbs').notNull().default(0),
+    method: text('method', { enum: entryMethodValues }).notNull(),
+  },
+  (t) => [index('diary_entries_user_date_idx').on(t.userId, t.localDate)],
+);
+
+export const favorites = sqliteTable(
+  'favorites',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    foodRef: text('food_ref').notNull(),
+    useCount: integer('use_count').notNull().default(0),
+    lastUsedAt: text('last_used_at').notNull(),
+  },
+  (t) => [index('favorites_user_idx').on(t.userId, t.lastUsedAt)],
+);
+
+export type Profile = typeof profiles.$inferSelect;
+export type WeightLog = typeof weightLogs.$inferSelect;
+export type Food = typeof foods.$inferSelect;
+export type FoodPortion = typeof foodPortions.$inferSelect;
+export type RecipeItem = typeof recipeItems.$inferSelect;
+export type DiaryEntry = typeof diaryEntries.$inferSelect;
+export type Favorite = typeof favorites.$inferSelect;
+export type Meal = (typeof mealValues)[number];
+export type EntryMethod = (typeof entryMethodValues)[number];
