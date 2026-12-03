@@ -29,6 +29,7 @@ import {
 import { defaultMealFor, formatNum } from '@/lib/format';
 import { isLocalDate, toLocalDate } from '@/lib/local-date';
 import { PhotoRequestError, type PhotoError } from '@/services/photo/client';
+import { preparePhoto, type PreparedPhoto } from '@/services/photo/prepare';
 import { Field, Segmented } from '@/ui/form';
 import { SectionTitle } from '@/ui/list';
 import { AppText, Button, Card } from '@/ui/primitives';
@@ -39,9 +40,8 @@ type Problem = PhotoError['kind'] | 'camera_denied' | 'camera_blocked' | 'read';
 
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
   mediaTypes: ['images'],
-  // The server only needs to see the plate; a lighter JPEG uploads faster on mobile data.
-  quality: 0.5,
-  base64: true,
+  // The photo is scaled down and compressed again before upload (preparePhoto).
+  quality: 0.8,
   exif: false,
 };
 
@@ -60,21 +60,29 @@ export default function FoodPhotoScreen() {
   const [items, setItems] = useState<PhotoItemDraft[] | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [meal, setMeal] = useState<Meal>(
     isMeal(params.meal) ? params.meal : defaultMealFor(new Date()),
   );
 
-  const recognize = (asset: ImagePicker.ImagePickerAsset) => {
-    if (!asset.base64) {
-      setProblem('read');
-      return;
-    }
+  const recognize = async (asset: ImagePicker.ImagePickerAsset) => {
     setPhotoUri(asset.uri);
     setItems(null);
     setProblem(null);
     setShowErrors(false);
+    setPreparing(true);
+    let photo: PreparedPhoto;
+    try {
+      photo = await preparePhoto(asset.uri);
+    } catch {
+      setProblem('read');
+      return;
+    } finally {
+      setPreparing(false);
+    }
+    setPhotoUri(photo.uri);
     estimate.mutate(
-      { base64: asset.base64, mimeType: asset.mimeType ?? 'image/jpeg' },
+      { base64: photo.base64, mimeType: photo.mimeType },
       {
         onSuccess: (result) => setItems(draftFromEstimate(result)),
         onError: (error) =>
@@ -83,9 +91,10 @@ export default function FoodPhotoScreen() {
     );
   };
 
-  const handle = (result: ImagePicker.ImagePickerResult) => {
-    if (!result.canceled && result.assets[0]) recognize(result.assets[0]);
+  const handle = async (result: ImagePicker.ImagePickerResult) => {
+    if (!result.canceled && result.assets[0]) await recognize(result.assets[0]);
   };
+  const busy = preparing || estimate.isPending;
 
   // Android may close the app while the camera is open; the photo then arrives on restart.
   const onPendingResult = useEffectEvent(handle);
@@ -152,7 +161,7 @@ export default function FoodPhotoScreen() {
         />
       ) : null}
 
-      {estimate.isPending ? (
+      {busy ? (
         <View style={styles.row}>
           <ActivityIndicator />
           <AppText variant="muted">{t('photo.recognizing')}</AppText>
@@ -220,14 +229,14 @@ export default function FoodPhotoScreen() {
           variant={items ? 'secondary' : 'primary'}
           title={items ? t('photo.retake') : t('photo.takePhoto')}
           onPress={takePhoto}
-          disabled={estimate.isPending}
+          disabled={busy}
           style={styles.action}
         />
         <Button
           variant="secondary"
           title={t('photo.pickPhoto')}
           onPress={pickPhoto}
-          disabled={estimate.isPending}
+          disabled={busy}
           style={styles.action}
         />
       </View>

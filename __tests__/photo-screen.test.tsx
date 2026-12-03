@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -8,12 +9,16 @@ import type { Db } from '@/repositories/types';
 import { PhotoRequestError, type PhotoClient } from '@/services/photo/client';
 import type { PhotoEstimate } from '@/services/photo/parse';
 
+import { PREPARED, released, setManipulatorResult } from '../test-utils/image-manipulator-mock';
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
 import { createTestDb } from '../test-utils/test-db';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
 jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+jest.mock('expo-image-manipulator', () =>
+  require('../test-utils/image-manipulator-mock').imageManipulatorMock(),
+);
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(),
   launchCameraAsync: jest.fn(),
@@ -24,11 +29,10 @@ jest.mock('expo-image-picker', () => ({
 const picker = ImagePicker as jest.Mocked<typeof ImagePicker>;
 const params = useLocalSearchParams as jest.Mock;
 const asset = {
-  uri: 'file:///plate.jpg',
-  width: 800,
-  height: 600,
-  base64: 'cGxhdGU=',
-  mimeType: 'image/jpeg',
+  uri: 'file:///plate.heic',
+  width: 4032,
+  height: 3024,
+  mimeType: 'image/heic',
 };
 const picked = { canceled: false as const, assets: [asset] };
 const estimate: PhotoEstimate = {
@@ -47,6 +51,7 @@ beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
   resetRouterMock();
+  setManipulatorResult();
   params.mockReturnValue({ meal: 'dinner', date: '2026-12-02' });
   picker.getPendingResultAsync.mockReset().mockResolvedValue(null);
   picker.launchImageLibraryAsync.mockReset().mockResolvedValue(picked);
@@ -66,7 +71,17 @@ describe('FoodPhotoScreen', () => {
 
     await fireEvent.press(screen.getByText('Выбрать из галереи'));
     expect(await screen.findByDisplayValue('Борщ')).toBeTruthy();
-    expect(client.estimate).toHaveBeenCalledWith({ base64: 'cGxhdGU=', mimeType: 'image/jpeg' });
+    // The photo goes out scaled down and as JPEG, whatever the camera saved.
+    expect(ImageManipulator.manipulate).toHaveBeenCalledWith('file:///plate.heic', {
+      maxWidth: 1568,
+      maxHeight: 1568,
+    });
+    expect(client.estimate).toHaveBeenCalledWith({
+      base64: PREPARED.base64,
+      mimeType: 'image/jpeg',
+    });
+    expect(released).toEqual(['image', 'context']);
+    expect(screen.getByLabelText('Снимок еды').props.source).toEqual({ uri: PREPARED.uri });
     expect(screen.getByTestId('photo-total')).toHaveTextContent(
       'Итого: 250 ккал · Б 9 · Ж 7 · У 38',
     );
@@ -114,7 +129,7 @@ describe('FoodPhotoScreen', () => {
     await fireEvent.press(screen.getByText('Сфотографировать'));
     expect(await screen.findByDisplayValue('Хлеб')).toBeTruthy();
     expect(picker.launchCameraAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ base64: true, mediaTypes: ['images'] }),
+      expect.objectContaining({ mediaTypes: ['images'] }),
     );
   });
 
@@ -130,6 +145,17 @@ describe('FoodPhotoScreen', () => {
     expect(await screen.findByText(/Доступ к камере выключен/)).toBeTruthy();
     expect(screen.getByText('Открыть настройки')).toBeTruthy();
     expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  });
+
+  it('says when the photo cannot be read', async () => {
+    setManipulatorResult(new Error('decode failed'));
+    const client = photoClient(async () => estimate);
+    await renderWithApp(<FoodPhotoScreen />, db, undefined, client);
+    await fireEvent.press(screen.getByText('Выбрать из галереи'));
+    expect(await screen.findByText(/Не удалось прочитать фото/)).toBeTruthy();
+    expect(client.estimate).not.toHaveBeenCalled();
+    expect(released).toEqual(['image', 'context']);
+    expect(screen.getByText('Выбрать из галереи')).toBeEnabled();
   });
 
   it('says when recognition is not set up', async () => {
