@@ -196,6 +196,7 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />
+      <Button variant="ghost" title={t('profile.about')} onPress={() => router.push('/about')} />
     </ScrollView>
   );
 }
