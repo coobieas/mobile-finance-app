@@ -1,11 +1,12 @@
 /**
  * @jest-environment node
  */
-import { barScale, fillPeriod, periodRange, summarize } from '@/features/stats/model';
+import { barScale, fillPeriod, periodRange, summarize, weightChart } from '@/features/stats/model';
 import { formatShortDay } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
 import type { DayTotals } from '@/repositories/diary';
 import type { Db } from '@/repositories/types';
+import { deleteWeight, listWeightsBetween, setWeightForDay } from '@/repositories/weight';
 
 import { createTestDb } from '../test-utils/test-db';
 
@@ -103,6 +104,57 @@ describe('listDailyTotals', () => {
     expect(await listDailyTotals(db, 'u1', '2026-11-27', TODAY)).toEqual([
       { localDate: '2026-11-27', kcal: 1000, protein: 20, fat: 11, carbs: 40, entries: 2 },
       { localDate: TODAY, kcal: 300, protein: 10, fat: 5.5, carbs: 20, entries: 1 },
+    ]);
+  });
+});
+
+describe('weightChart', () => {
+  const w = (localDate: string, weightKg: number) => ({ localDate, weightKg });
+
+  it('places weights across the period on round ticks around them', () => {
+    const chart = weightChart(
+      [w('2026-12-03', 79.8), w('2026-11-03', 82.6), w('2026-11-18', 81)],
+      '2026-11-03',
+      TODAY,
+    );
+    expect(chart?.ticks).toEqual([79, 80, 81, 82, 83]);
+    expect(chart?.change).toBe(-2.8);
+    expect(chart?.points.map((p) => p.localDate)).toEqual(['2026-11-03', '2026-11-18', TODAY]);
+    expect(chart?.points.map((p) => p.x)).toEqual([0, 0.5, 1]);
+    expect(chart?.points[0]?.y).toBeCloseTo(0.9);
+    expect(chart?.points[2]?.y).toBeCloseTo(0.2);
+  });
+
+  it('uses finer ticks for a small change and centres a flat line', () => {
+    expect(
+      weightChart([w('2026-12-01', 64.5), w(TODAY, 64.9)], '2026-11-27', TODAY)?.ticks,
+    ).toEqual([64.4, 64.6, 64.8, 65]);
+    const flat = weightChart([w('2026-12-01', 70), w(TODAY, 70)], '2026-11-27', TODAY);
+    expect(flat?.ticks).toEqual([69.8, 70, 70.2]);
+    expect(flat?.points.map((p) => p.y)).toEqual([0.5, 0.5]);
+    expect(flat?.change).toBe(0);
+  });
+
+  it('needs two weights inside the period', () => {
+    expect(weightChart([w(TODAY, 70)], '2026-11-27', TODAY)).toBeNull();
+    expect(weightChart([w('2026-11-01', 71), w(TODAY, 70)], '2026-11-27', TODAY)).toBeNull();
+  });
+});
+
+describe('listWeightsBetween', () => {
+  it('returns live weights of the range, oldest first', async () => {
+    const db = await createTestDb();
+    await setWeightForDay(db, 'u1', 81, '2026-11-26');
+    await setWeightForDay(db, 'u1', 80.4, TODAY);
+    await setWeightForDay(db, 'u1', 80.8, '2026-11-30');
+    const removed = await setWeightForDay(db, 'u1', 80.6, '2026-12-01');
+    await deleteWeight(db, removed.id);
+    await setWeightForDay(db, 'u2', 60, '2026-12-02');
+
+    const rows = await listWeightsBetween(db, 'u1', '2026-11-27', TODAY);
+    expect(rows.map((r) => [r.localDate, r.weightKg])).toEqual([
+      ['2026-11-30', 80.8],
+      [TODAY, 80.4],
     ]);
   });
 });

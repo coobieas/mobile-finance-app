@@ -330,7 +330,13 @@
     "daysHint": "Черта на полосе — ваша текущая норма. Нажмите на день, чтобы открыть его в дневнике.",
     "dayValue": "{{kcal}} ккал",
     "dayEmpty": "нет записей",
-    "dayLabel": "{{day}}: {{value}}"
+    "dayLabel": "{{day}}: {{value}}",
+    "weightTitle": "Вес",
+    "weightChange": "За период: {{change}} кг",
+    "weightChartLabel": "График веса: {{first}} кг ({{firstDay}}), {{last}} кг ({{lastDay}}). Наименьший {{min}} кг, наибольший {{max}} кг.",
+    "weightPoint": "{{day}}: {{value}} кг",
+    "weightNotEnough": "График появится, когда за период будет хотя бы два взвешивания.",
+    "weightLog": "Журнал веса"
   },
   "photo": {
     "title": "Фото еды",

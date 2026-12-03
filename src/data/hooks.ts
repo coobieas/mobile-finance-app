@@ -40,7 +40,13 @@ import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profi
 import { getRecipe, saveRecipe, type RecipeInput } from '@/repositories/recipes';
 import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
-import { deleteWeight, latestWeight, listWeights, setWeightForDay } from '@/repositories/weight';
+import {
+  deleteWeight,
+  latestWeight,
+  listWeights,
+  listWeightsBetween,
+  setWeightForDay,
+} from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
 import type { PhotoImage } from '@/services/photo/client';
 import { useUserId } from '@/stores/session';
@@ -54,6 +60,8 @@ export const queryKeys = {
   weightAll: (userId: string) => ['weight', userId] as const,
   latestWeight: (userId: string) => ['weight', userId, 'latest'] as const,
   weights: (userId: string) => ['weight', userId, 'list'] as const,
+  weightsBetween: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['weight', userId, 'between', from, to] as const,
   diaryAll: (userId: string) => ['diary', userId] as const,
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
@@ -401,6 +409,15 @@ export function useWeights() {
  * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
  * the latest one, the norm is recalculated; the new kcal target is returned in that case.
  */
+export function useWeightsBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.weightsBetween(userId, from, to),
+    queryFn: () => listWeightsBetween(db, userId, from, to),
+  });
+}
+
 export function useLogWeight() {
   const db = useDb();
   const userId = useUserId();

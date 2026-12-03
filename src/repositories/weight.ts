@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 
 import { weightLogs, type WeightLog } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
@@ -38,6 +38,28 @@ export async function listWeights(db: Db, userId: string, limit = 60): Promise<W
     .where(and(eq(weightLogs.userId, userId), isNull(weightLogs.deletedAt)))
     .orderBy(desc(weightLogs.localDate), desc(weightLogs.createdAt))
     .limit(limit)
+    .all();
+}
+
+/** Weights of the days from `from` to `to` inclusive, oldest first. */
+export async function listWeightsBetween(
+  db: Db,
+  userId: string,
+  from: LocalDate,
+  to: LocalDate,
+): Promise<WeightLog[]> {
+  return db
+    .select()
+    .from(weightLogs)
+    .where(
+      and(
+        eq(weightLogs.userId, userId),
+        isNull(weightLogs.deletedAt),
+        gte(weightLogs.localDate, from),
+        lte(weightLogs.localDate, to),
+      ),
+    )
+    .orderBy(asc(weightLogs.localDate), asc(weightLogs.createdAt))
     .all();
 }
 

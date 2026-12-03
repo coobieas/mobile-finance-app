@@ -6,6 +6,7 @@ import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { setWeightForDay } from '@/repositories/weight';
 import { useSession } from '@/stores/session';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
@@ -91,5 +92,36 @@ describe('StatsScreen', () => {
     await fireEvent.press(await screen.findByLabelText('Вчера: 1700 ккал'));
     expect(useSession.getState().selectedDate).toBe(day);
     expect(router.dismissTo).toHaveBeenCalledWith('/');
+  });
+
+  it('draws the weight of the period and shows a tapped point', async () => {
+    const today = toLocalDate();
+    await setWeightForDay(db, TEST_USER, 81.2, addDays(today, -6));
+    await setWeightForDay(db, TEST_USER, 80.6, addDays(today, -3));
+    await setWeightForDay(db, TEST_USER, 80.1, today);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByLabelText('Вес: 80,1 кг')).toBeTruthy();
+    expect(screen.getByText('За период: −1,1 кг')).toBeTruthy();
+    const chart = screen.getByTestId('weight-chart');
+    expect(chart.props.accessibilityLabel).toMatch(
+      /^График веса: 81,2 кг .*80,1 кг .*Наименьший 80,1 кг, наибольший 81,2 кг\.$/,
+    );
+    // The latest weighing is shown until another point is tapped.
+    expect(screen.getByText(/: 80,1 кг$/)).toBeTruthy();
+
+    await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 300, height: 140 } } });
+    await fireEvent.press(chart, { nativeEvent: { locationX: 0 } });
+    expect(screen.getByText(/: 81,2 кг$/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Журнал веса'));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it('asks for a second weighing before drawing a chart', async () => {
+    await setWeightForDay(db, TEST_USER, 80, toLocalDate());
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByText(/хотя бы два взвешивания/)).toBeTruthy();
+    expect(screen.queryByTestId('weight-chart')).toBeNull();
   });
 });

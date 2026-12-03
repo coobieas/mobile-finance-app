@@ -1,5 +1,5 @@
 import type { Nutrients } from '@/domain/nutrition';
-import { addDays, type LocalDate } from '@/lib/local-date';
+import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 
 export const periodValues = ['7', '30'] as const;
@@ -68,3 +68,70 @@ export function summarize(days: DayTotals[], today: LocalDate): PeriodSummary {
 export function barScale(days: DayTotals[], targetKcal: number): number {
   return Math.max(targetKcal * 1.25, ...days.map((d) => d.kcal), 1);
 }
+
+export interface WeightPoint {
+  localDate: LocalDate;
+  weightKg: number;
+  /** Position across the period, 0 at its first day and 1 at its last. */
+  x: number;
+  /** Height on the scale, 0 at the lowest tick and 1 at the highest. */
+  y: number;
+}
+
+export interface WeightChart {
+  /** Oldest first. */
+  points: WeightPoint[];
+  /** Round values for the gridlines, lowest first; the first and last bound the scale. */
+  ticks: number[];
+  /** Last weight minus the first one in the period, kg. */
+  change: number;
+}
+
+const TICK_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20];
+
+/**
+ * Weights of a period placed on a shared scale. The scale is not anchored at zero: a body
+ * weight moves by a few percent, and the change is what the chart is for. Null when fewer
+ * than two weights fall into the period, since one point makes no trend.
+ */
+export function weightChart(
+  weights: { localDate: LocalDate; weightKg: number }[],
+  from: LocalDate,
+  to: LocalDate,
+): WeightChart | null {
+  const span = Math.max(daysBetween(from, to), 1);
+  const inPeriod = weights
+    .filter((w) => w.localDate >= from && w.localDate <= to)
+    .sort((a, b) => a.localDate.localeCompare(b.localDate));
+  if (inPeriod.length < 2) return null;
+
+  const values = inPeriod.map((w) => w.weightKg);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  // The smallest round step that needs at most three intervals to cover the range.
+  const step = TICK_STEPS.find((s) => (max - min) / s <= 3) ?? TICK_STEPS[TICK_STEPS.length - 1];
+  let low = Math.floor(min / step + 1e-9) * step;
+  let high = Math.ceil(max / step - 1e-9) * step;
+  if (high - low < step) {
+    // A flat line sits in the middle rather than on an edge.
+    low -= step;
+    high += step;
+  }
+  const count = Math.round((high - low) / step);
+  const ticks = Array.from({ length: count + 1 }, (_, i) => round1(low + i * step));
+  const first = values[0] ?? 0;
+  const last = values[values.length - 1] ?? 0;
+
+  return {
+    points: inPeriod.map((w) => ({
+      localDate: w.localDate,
+      weightKg: w.weightKg,
+      x: daysBetween(from, w.localDate) / span,
+      y: (w.weightKg - low) / (high - low),
+    })),
+    ticks,
+    change: round1(last - first),
+  };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
