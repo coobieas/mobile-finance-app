@@ -49,11 +49,17 @@ export function formatTime(time: { hour: number; minute: number }): string {
 
 /**
  * Digits typed on a number pad (it has no colon) → a time as far as typed: "905" → "9:05",
- * "1930" → "19:30". One or two digits stay as typed and read as a whole hour.
+ * "1930" → "19:30". Three digits that start with a possible hour keep it ("193" → "19:3"),
+ * so typing 19:30 or erasing the last digit of "09:00" does not jump to another reading.
+ * One or two digits stay as typed and read as a whole hour.
  */
 export function maskTimeInput(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 4);
-  if (digits.length === 3) return `${digits[0]}:${digits.slice(1)}`;
+  if (digits.length === 3) {
+    return Number(digits.slice(0, 2)) <= 23
+      ? `${digits.slice(0, 2)}:${digits[2]}`
+      : `${digits[0]}:${digits.slice(1)}`;
+  }
   if (digits.length === 4) return `${digits.slice(0, 2)}:${digits.slice(2)}`;
   return digits;
 }
