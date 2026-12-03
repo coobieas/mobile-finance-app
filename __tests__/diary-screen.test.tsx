@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import DiaryScreen from '@/app/index';
 import type { Meal } from '@/db/schema';
 import { addDays, toLocalDate } from '@/lib/local-date';
+import * as diaryRepository from '@/repositories/diary';
 import { addEntry } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -84,6 +85,32 @@ describe('DiaryScreen', () => {
 
     expect(await screen.findByText('Сверх нормы')).toBeTruthy();
     expect(screen.getByTestId('left-kcal')).toHaveTextContent('300');
+  });
+
+  it("waits for the day's entries instead of showing an empty day", async () => {
+    await seedProfile();
+    await entry(toLocalDate(), 'Яблоко', 80, 'snack');
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const load = diaryRepository.listEntriesByDate;
+    const slow = jest
+      .spyOn(diaryRepository, 'listEntriesByDate')
+      .mockImplementation(async (...args) => {
+        await gate;
+        return load(...args);
+      });
+    try {
+      await renderWithApp(<DiaryScreen />, db);
+      expect(await screen.findByLabelText('Предыдущий день')).toBeTruthy();
+      expect(screen.queryByTestId('eaten-kcal')).toBeNull();
+      expect(screen.queryByLabelText('Добавить: Перекус')).toBeNull();
+
+      release();
+      expect(await screen.findByText('Яблоко')).toBeTruthy();
+      expect(screen.getByTestId('eaten-kcal')).toHaveTextContent('80');
+    } finally {
+      slow.mockRestore();
+    }
   });
 
   it('switches to the previous day and back', async () => {
