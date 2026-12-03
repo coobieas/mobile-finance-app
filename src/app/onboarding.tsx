@@ -18,6 +18,7 @@ import {
   type OnboardingDraft,
   type TargetField,
   type TargetsDraft,
+  parseTargetWeight,
 } from '@/features/onboarding/model';
 import { formatNum, maskDateInput, parseRuDate } from '@/lib/format';
 import { toLocalDate } from '@/lib/local-date';
@@ -112,6 +113,7 @@ function OnboardingFlow({
           goal: params.goal,
           ...parsedTargets.value,
           macrosCustom: custom,
+          targetWeightKg: parseTargetWeight(draft),
         },
         weightKg: params.weightKg,
         today,
@@ -221,6 +223,21 @@ function OnboardingFlow({
             />
           ))}
           <ErrorText text={errorText(['goal_required'])} />
+          {draft.goal && draft.goal !== 'maintain' ? (
+            <Field
+              label={t('onboarding.goal.targetWeight')}
+              hint={t('onboarding.goal.targetWeightHint')}
+              value={draft.targetWeight}
+              onChangeText={(targetWeight) => set({ targetWeight })}
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              error={errorText([
+                'target_weight_out_of_range',
+                'target_weight_not_below',
+                'target_weight_not_above',
+              ])}
+            />
+          ) : null}
         </>
       ) : null}
 

@@ -135,6 +135,19 @@ describe('weightChart', () => {
     expect(flat?.change).toBe(0);
   });
 
+  it('stretches the scale to a near target and draws it, but not a far one', () => {
+    const weights = [w('2026-12-01', 64.5), w(TODAY, 64.9)];
+    const near = weightChart(weights, '2026-11-27', TODAY, 63);
+    expect(near?.ticks).toEqual([63, 64, 65]);
+    expect(near?.target).toBe(0);
+    expect(near?.points[1]?.y).toBeCloseTo(0.95);
+
+    const far = weightChart(weights, '2026-11-27', TODAY, 55);
+    expect(far?.ticks).toEqual([64.4, 64.6, 64.8, 65]);
+    expect(far?.target).toBeNull();
+    expect(weightChart(weights, '2026-11-27', TODAY)?.target).toBeNull();
+  });
+
   it('needs two weights inside the period', () => {
     expect(weightChart([w(TODAY, 70)], '2026-11-27', TODAY)).toBeNull();
     expect(weightChart([w('2026-11-01', 71), w(TODAY, 70)], '2026-11-27', TODAY)).toBeNull();

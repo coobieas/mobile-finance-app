@@ -21,6 +21,8 @@ export interface OnboardingDraft {
   weight: string;
   activity: ActivityLevel | null;
   goal: Goal | null;
+  /** Optional, only for losing or gaining; empty when not set. */
+  targetWeight: string;
 }
 
 export const emptyDraft: OnboardingDraft = {
@@ -30,6 +32,7 @@ export const emptyDraft: OnboardingDraft = {
   weight: '',
   activity: null,
   goal: null,
+  targetWeight: '',
 };
 
 export type OnboardingError =
@@ -40,7 +43,10 @@ export type OnboardingError =
   | 'height_out_of_range'
   | 'weight_out_of_range'
   | 'activity_required'
-  | 'goal_required';
+  | 'goal_required'
+  | 'target_weight_out_of_range'
+  | 'target_weight_not_below'
+  | 'target_weight_not_above';
 
 const BODY_PLACEHOLDER = { ageYears: 30, heightCm: 170, weightKg: 70 };
 
@@ -74,10 +80,35 @@ export function stepErrors(
     case 'activity':
       return draft.activity ? [] : ['activity_required'];
     case 'goal':
-      return draft.goal ? [] : ['goal_required'];
+      if (!draft.goal) return ['goal_required'];
+      return targetWeightErrors(draft);
     case 'result':
       return [];
   }
+}
+
+/**
+ * A target weight has to be a possible weight and lie in the direction of the goal: below
+ * the current weight for losing, above it for gaining. Leaving it empty is fine.
+ */
+function targetWeightErrors(draft: OnboardingDraft): OnboardingError[] {
+  if (draft.goal === 'maintain' || draft.targetWeight.trim() === '') return [];
+  const target = parseNumber(draft.targetWeight);
+  if (target == null || validateBody({ ...BODY_PLACEHOLDER, weightKg: target }).length > 0) {
+    return ['target_weight_out_of_range'];
+  }
+  const current = parseNumber(draft.weight);
+  if (current == null) return [];
+  if (draft.goal === 'lose' && target >= current) return ['target_weight_not_below'];
+  if (draft.goal === 'gain' && target <= current) return ['target_weight_not_above'];
+  return [];
+}
+
+/** The target weight to store: null for maintaining, for an empty field or an invalid one. */
+export function parseTargetWeight(draft: OnboardingDraft): number | null {
+  if (!draft.goal || draft.goal === 'maintain') return null;
+  if (targetWeightErrors(draft).length > 0) return null;
+  return parseNumber(draft.targetWeight);
 }
 
 /** Valid inputs for the formula, or null while any step still has errors. */
@@ -102,6 +133,7 @@ export function draftFromProfile(profile: Profile, weightKg: number | null): Onb
     weight: numToInput(weightKg),
     activity: profile.activityLevel,
     goal: profile.goal,
+    targetWeight: numToInput(profile.targetWeightKg),
   };
 }
 

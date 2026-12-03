@@ -3,6 +3,7 @@ import {
   draftFromProfile,
   emptyDraft,
   parseTargets,
+  parseTargetWeight,
   stepErrors,
   toBodyParams,
   type OnboardingDraft,
@@ -16,6 +17,7 @@ const complete: OnboardingDraft = {
   weight: '80,5',
   activity: 'moderate',
   goal: 'lose',
+  targetWeight: '',
 };
 
 describe('stepErrors', () => {
@@ -48,6 +50,32 @@ describe('stepErrors', () => {
     expect(stepErrors('activity', emptyDraft, today)).toEqual(['activity_required']);
     expect(stepErrors('goal', emptyDraft, today)).toEqual(['goal_required']);
     expect(stepErrors('result', emptyDraft, today)).toEqual([]);
+  });
+});
+
+describe('target weight', () => {
+  it('is optional and only asked for when losing or gaining', () => {
+    expect(stepErrors('goal', complete, today)).toEqual([]);
+    expect(parseTargetWeight(complete)).toBeNull();
+    const maintain = { ...complete, goal: 'maintain' as const, targetWeight: '500' };
+    expect(stepErrors('goal', maintain, today)).toEqual([]);
+    expect(parseTargetWeight(maintain)).toBeNull();
+  });
+
+  it('must be a possible weight in the direction of the goal', () => {
+    const goal = (g: OnboardingDraft['goal'], targetWeight: string) =>
+      stepErrors('goal', { ...complete, goal: g, targetWeight }, today);
+    expect(goal('lose', '20')).toEqual(['target_weight_out_of_range']);
+    expect(goal('lose', 'семьдесят')).toEqual(['target_weight_out_of_range']);
+    expect(goal('lose', '80,5')).toEqual(['target_weight_not_below']);
+    expect(goal('lose', '72,5')).toEqual([]);
+    expect(goal('gain', '79')).toEqual(['target_weight_not_above']);
+    expect(goal('gain', '85')).toEqual([]);
+  });
+
+  it('is stored as a number', () => {
+    expect(parseTargetWeight({ ...complete, targetWeight: ' 72,5 ' })).toBe(72.5);
+    expect(parseTargetWeight({ ...complete, targetWeight: '90' })).toBeNull();
   });
 });
 
@@ -84,6 +112,7 @@ describe('draftFromProfile', () => {
       weight: '61,2',
       activity: 'light',
       goal: 'maintain',
+      targetWeight: '',
     });
   });
 });

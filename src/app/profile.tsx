@@ -6,7 +6,13 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useDeleteWeight, useLogWeight, useProfile, useWeights } from '@/data/hooks';
 import type { Profile, WeightLog } from '@/db/schema';
 import { validateBody } from '@/domain/nutrition';
-import { formatChange, totalChange, withChanges } from '@/features/profile/model';
+import {
+  formatChange,
+  totalChange,
+  weightGoalProgress,
+  withChanges,
+} from '@/features/profile/model';
+import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { formatDay, formatNum, numToInput, parseNumber } from '@/lib/format';
 import { toLocalDate } from '@/lib/local-date';
 import { Field } from '@/ui/form';
@@ -40,6 +46,7 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
   const valid =
     kg != null && validateBody({ ageYears: 30, heightCm: 170, weightKg: kg }).length === 0;
   const total = totalChange(weights);
+  const goal = weightGoalProgress(profile, latest?.weightKg ?? null);
 
   const submit = () => {
     if (!valid) {
@@ -111,6 +118,7 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
                 {t('profile.since', { change: formatChange(total) })}
               </AppText>
             ) : null}
+            {goal ? <WeightGoalText goal={goal} /> : null}
           </>
         ) : (
           <AppText variant="muted">{t('profile.noWeight')}</AppText>

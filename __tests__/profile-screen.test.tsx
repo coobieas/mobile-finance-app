@@ -56,6 +56,18 @@ describe('ProfileScreen', () => {
     expect(router.push).toHaveBeenCalledWith('/onboarding');
   });
 
+  it('shows how far the target weight is, and when it is reached', async () => {
+    await saveProfile(db, { ...base, goal: 'lose', targetWeightKg: 76 });
+    await setWeightForDay(db, TEST_USER, 80, today);
+    const view = await renderWithApp(<ProfileScreen />, db);
+    expect(await screen.findByText('Цель: 76 кг, осталось 4 кг')).toBeTruthy();
+    await view.unmount();
+
+    await setWeightForDay(db, TEST_USER, 75.8, today);
+    await renderWithApp(<ProfileScreen />, db);
+    expect(await screen.findByText('Цель 76 кг достигнута')).toBeTruthy();
+  });
+
   it('logs a new weight and recalculates a calculated norm', async () => {
     await saveProfile(db, base);
     await setWeightForDay(db, TEST_USER, 80, addDays(today, -1));
