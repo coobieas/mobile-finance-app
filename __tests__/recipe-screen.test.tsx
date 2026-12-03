@@ -1,0 +1,135 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+
+import AddFoodScreen from '@/app/food/add';
+import FoodSearchScreen from '@/app/food/search';
+import RecipeEditScreen from '@/app/recipe/edit';
+import { createFood, deleteFood, listPortions } from '@/repositories/foods';
+import { getRecipe, saveRecipe } from '@/repositories/recipes';
+import type { Db } from '@/repositories/types';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+const params = useLocalSearchParams as jest.Mock;
+const buckwheat = {
+  name: 'Гречка',
+  brand: null,
+  kcal100: 343,
+  protein100: 13.3,
+  fat100: 3.4,
+  carbs100: 62.1,
+};
+const butter = {
+  name: 'Масло сливочное',
+  brand: null,
+  kcal100: 748,
+  protein100: 0.5,
+  fat100: 82.5,
+  carbs100: 0.8,
+};
+let db: Db;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+  resetRouterMock();
+});
+
+describe('RecipeEditScreen', () => {
+  it('builds a recipe from own foods and continues to the portion screen', async () => {
+    await createFood(db, TEST_USER, buckwheat);
+    await createFood(db, TEST_USER, butter);
+    params.mockReturnValue({ name: 'Гречневая каша', meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<RecipeEditScreen />, db);
+
+    // The picker is open for a new recipe.
+    await fireEvent.changeText(await screen.findByLabelText('Поиск ингредиента'), 'греч');
+    await fireEvent.press(await screen.findByText('Гречка'));
+    await fireEvent.changeText(screen.getByLabelText('Граммы'), '200');
+
+    await fireEvent.press(screen.getByText('+ Добавить ингредиент'));
+    await fireEvent.changeText(screen.getByLabelText('Поиск ингредиента'), 'масло');
+    await fireEvent.press(await screen.findByText('Масло сливочное'));
+    await fireEvent.changeText(screen.getAllByLabelText('Граммы')[1], '20');
+
+    await fireEvent.changeText(screen.getByLabelText('Вес готового блюда, г'), '600');
+    await fireEvent.changeText(screen.getByLabelText('Сколько порций'), '4');
+    expect(screen.getByTestId('recipe-total')).toHaveTextContent('Всё блюдо: 600 г · 836 ккал');
+    expect(screen.getByTestId('recipe-per100')).toHaveTextContent(
+      'На 100 г: 139 ккал · Б 4,5 · Ж 3,9 · У 20,7',
+    );
+    expect(screen.getByText('Порция: 150 г · 209 ккал')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Сохранить и выбрать порцию'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const ref = (router.replace as jest.Mock).mock.calls[0][0].params.ref as string;
+    const recipe = await getRecipe(db, ref.replace('food:', ''));
+    expect(recipe?.recipe).toMatchObject({
+      name: 'Гречневая каша',
+      kcal100: 139,
+      yieldGrams: 600,
+      servings: 4,
+    });
+    expect((await listPortions(db, recipe!.recipe.id)).map((p) => [p.label, p.grams])).toEqual([
+      ['1 порция', 150],
+      ['Всё блюдо', 600],
+    ]);
+  });
+
+  it('asks to remove an ingredient that was deleted', async () => {
+    const a = await createFood(db, TEST_USER, buckwheat);
+    const id = await saveRecipe(db, TEST_USER, {
+      name: 'Каша',
+      items: [{ foodRef: `food:${a.id}`, grams: 200 }],
+      per100: { kcal100: 343, protein100: 13.3, fat100: 3.4, carbs100: 62.1 },
+      yieldGrams: null,
+      servings: null,
+      portions: [],
+    });
+    await deleteFood(db, a.id);
+    params.mockReturnValue({ id });
+    await renderWithApp(<RecipeEditScreen />, db);
+
+    expect(await screen.findByText('Продукт удалён')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Сохранить рецепт'));
+    expect(screen.getByText('Уберите удалённые продукты из списка.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Убрать ингредиент'));
+    await fireEvent.press(screen.getByText('Сохранить рецепт'));
+    expect(screen.getByText('Добавьте хотя бы один ингредиент.')).toBeTruthy();
+  });
+});
+
+describe('recipes elsewhere', () => {
+  async function seedRecipe() {
+    const a = await createFood(db, TEST_USER, buckwheat);
+    return saveRecipe(db, TEST_USER, {
+      name: 'Каша',
+      items: [{ foodRef: `food:${a.id}`, grams: 200 }],
+      per100: { kcal100: 114, protein100: 4.4, fat100: 1.1, carbs100: 20.7 },
+      yieldGrams: 600,
+      servings: 3,
+      portions: [{ label: '1 порция', grams: 200 }],
+    });
+  }
+
+  it('are marked in search', async () => {
+    await seedRecipe();
+    params.mockReturnValue({});
+    await renderWithApp(<FoodSearchScreen />, db);
+    expect(await screen.findByText(/^Рецепт · на 100 г: 114 ккал/)).toBeTruthy();
+  });
+
+  it('open the recipe editor from the portion screen', async () => {
+    const id = await seedRecipe();
+    params.mockReturnValue({ ref: `food:${id}` });
+    await renderWithApp(<AddFoodScreen />, db);
+    expect(await screen.findByTestId('portion-kcal')).toHaveTextContent('228 ккал');
+    await fireEvent.press(screen.getByText('Изменить продукт'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/recipe/edit', params: { id } });
+  });
+});

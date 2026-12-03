@@ -9,6 +9,8 @@ export interface FoodDetails {
   ref: FoodRef;
   /** Row id in `foods`, when the food lives there and can be edited. */
   foodId: string | null;
+  /** Recipes are edited in the recipe editor, other foods in the food editor. */
+  isRecipe: boolean;
   name: string;
   brand: string | null;
   per100: Per100;
@@ -19,6 +21,7 @@ export function detailsFromFood(food: Food, portions: FoodPortion[]): FoodDetail
   return {
     ref: `food:${food.id}`,
     foodId: food.userId ? food.id : null,
+    isRecipe: food.source === 'recipe',
     name: food.name,
     brand: food.brand,
     per100: {

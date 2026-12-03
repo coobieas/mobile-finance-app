@@ -25,6 +25,7 @@ import {
   type PortionInput,
 } from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
+import { getRecipe, saveRecipe, type RecipeInput } from '@/repositories/recipes';
 import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
 import { deleteWeight, latestWeight, listWeights, setWeightForDay } from '@/repositories/weight';
@@ -321,5 +322,29 @@ export function useDeleteWeight() {
   return useMutation({
     mutationFn: (id: string) => deleteWeight(db, id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.weightAll(userId) }),
+  });
+}
+
+export function useRecipe(id: string | undefined) {
+  const db = useDb();
+  return useQuery({
+    queryKey: ['recipe-edit', id ?? 'new'],
+    queryFn: () => (id ? getRecipe(db, id) : null),
+    gcTime: 0,
+  });
+}
+
+export function useSaveRecipe() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, recipe }: { id?: string; recipe: RecipeInput }) =>
+      saveRecipe(db, userId, recipe, id),
+    onSuccess: (id) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
+      ]),
   });
 }
