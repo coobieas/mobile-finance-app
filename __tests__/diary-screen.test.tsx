@@ -77,6 +77,9 @@ describe('DiaryScreen', () => {
     expect(screen.getByTestId('eaten-kcal')).toHaveTextContent('600');
     expect(screen.getByTestId('left-kcal')).toHaveTextContent('1400');
     expect(screen.getByText('Осталось')).toBeTruthy();
+    // Screen readers hear each total as one phrase.
+    expect(screen.getByLabelText('Съедено: 600 ккал')).toBeTruthy();
+    expect(screen.getByLabelText('Белки: 20 из 120 г')).toBeTruthy();
   });
 
   it('says "сверх нормы" when the day is over target', async () => {

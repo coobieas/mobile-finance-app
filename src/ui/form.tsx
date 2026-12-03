@@ -17,6 +17,8 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
       <AppText variant="caption">{label}</AppText>
       <TextInput
         accessibilityLabel={label}
+        // Read after the label, so a screen reader user hears what is wrong with the field.
+        accessibilityHint={error ?? hint}
         placeholderTextColor={c.muted}
         style={[
           styles.input,
@@ -25,7 +27,9 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
         {...input}
       />
       {error ? (
-        <Text style={[styles.message, { color: c.danger }]}>{error}</Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.message, { color: c.danger }]}>
+          {error}
+        </Text>
       ) : hint ? (
         <AppText variant="caption">{hint}</AppText>
       ) : null}
@@ -74,7 +78,7 @@ interface SegmentedProps<T extends string> {
 export function Segmented<T extends string>({ options, value, onChange }: SegmentedProps<T>) {
   const c = useColors();
   return (
-    <View style={[styles.segmented, { backgroundColor: c.track }]}>
+    <View accessibilityRole="radiogroup" style={[styles.segmented, { backgroundColor: c.track }]}>
       {options.map((o) => {
         const selected = o.value === value;
         return (

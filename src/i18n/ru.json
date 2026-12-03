@@ -50,7 +50,9 @@
     },
     "repeat": "Как накануне · {{kcal}} ккал",
     "repeatLabel": "Повторить {{meal}} предыдущего дня",
-    "stats": "Статистика"
+    "stats": "Статистика",
+    "macroLabel": "{{label}}: {{eaten}} из {{target}} г",
+    "statLabel": "{{label}}: {{value}} ккал"
   },
   "onboarding": {
     "title": "Ваши данные",
