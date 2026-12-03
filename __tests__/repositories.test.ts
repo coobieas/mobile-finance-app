@@ -11,7 +11,13 @@ import {
 import { getOrCreateLocalUserId } from '@/repositories/meta';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
-import { addWeight, latestWeight } from '@/repositories/weight';
+import {
+  addWeight,
+  deleteWeight,
+  latestWeight,
+  listWeights,
+  setWeightForDay,
+} from '@/repositories/weight';
 
 import { createTestDb } from '../test-utils/test-db';
 
@@ -143,5 +149,24 @@ describe('diary', () => {
     await updateEntry(db, e.id, { kcal: 230, grams: 280 }, new Date('2026-12-03T08:00:00Z'));
     const saved = await getEntry(db, e.id);
     expect(saved).toMatchObject({ kcal: 230, grams: 280, updatedAt: '2026-12-03T08:00:00.000Z' });
+  });
+});
+
+describe('weight log', () => {
+  it('keeps one weighing per day and lists newest first', async () => {
+    await setWeightForDay(db, 'u', 80, '2026-12-01');
+    await setWeightForDay(db, 'u', 79.5, '2026-12-02');
+    await setWeightForDay(db, 'u', 79.2, '2026-12-02');
+    expect((await listWeights(db, 'u')).map((w) => [w.localDate, w.weightKg])).toEqual([
+      ['2026-12-02', 79.2],
+      ['2026-12-01', 80],
+    ]);
+  });
+
+  it('deletes a weighing softly', async () => {
+    const w = await setWeightForDay(db, 'u', 80, '2026-12-01');
+    await deleteWeight(db, w.id);
+    expect(await listWeights(db, 'u')).toEqual([]);
+    expect(await latestWeight(db, 'u')).toBeNull();
   });
 });

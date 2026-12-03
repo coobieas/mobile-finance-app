@@ -1,0 +1,59 @@
+import type { Profile, WeightLog } from '@/db/schema';
+import { calculateTargets, type Targets } from '@/domain/nutrition';
+import { ageOn, type LocalDate } from '@/lib/local-date';
+
+/**
+ * New daily targets for a new weight, or null when the person set their norm by hand
+ * (then we never touch it) or nothing changes.
+ */
+export function targetsForWeight(
+  profile: Profile,
+  weightKg: number,
+  today: LocalDate,
+): Targets | null {
+  if (profile.macrosCustom) return null;
+  const t = calculateTargets({
+    sex: profile.sex,
+    ageYears: ageOn(profile.birthDate, today),
+    heightCm: profile.heightCm,
+    weightKg,
+    activity: profile.activityLevel,
+    goal: profile.goal,
+  });
+  const same =
+    t.kcal === profile.targetKcal &&
+    t.proteinG === profile.proteinG &&
+    t.fatG === profile.fatG &&
+    t.carbsG === profile.carbsG;
+  return same ? null : t;
+}
+
+export interface WeightRow {
+  log: WeightLog;
+  /** Change from the previous weighing, kg; null for the first one. */
+  change: number | null;
+}
+
+/** Adds the change since the previous weighing to each row (rows are newest first). */
+export function withChanges(logs: WeightLog[]): WeightRow[] {
+  return logs.map((log, i) => {
+    const previous = logs[i + 1];
+    return {
+      log,
+      change: previous ? Math.round((log.weightKg - previous.weightKg) * 10) / 10 : null,
+    };
+  });
+}
+
+/** Total change between the oldest and the newest of the given weighings, kg. */
+export function totalChange(logs: WeightLog[]): number | null {
+  if (logs.length < 2) return null;
+  return Math.round((logs[0].weightKg - logs[logs.length - 1].weightKg) * 10) / 10;
+}
+
+/** "+0,4" / "−1,2" / "0" for a change in kg. */
+export function formatChange(kg: number): string {
+  if (kg === 0) return '0';
+  const abs = String(Math.abs(kg)).replace('.', ',');
+  return kg > 0 ? `+${abs}` : `−${abs}`;
+}

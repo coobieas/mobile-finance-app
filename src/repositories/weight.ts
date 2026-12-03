@@ -29,3 +29,44 @@ export async function latestWeight(db: Db, userId: string): Promise<WeightLog | 
     .get();
   return row ?? null;
 }
+
+/** Weight log, newest day first. */
+export async function listWeights(db: Db, userId: string, limit = 60): Promise<WeightLog[]> {
+  return db
+    .select()
+    .from(weightLogs)
+    .where(and(eq(weightLogs.userId, userId), isNull(weightLogs.deletedAt)))
+    .orderBy(desc(weightLogs.localDate), desc(weightLogs.createdAt))
+    .limit(limit)
+    .all();
+}
+
+/** Records the weight for a day: one entry per day, a second weighing replaces the first. */
+export async function setWeightForDay(
+  db: Db,
+  userId: string,
+  weightKg: number,
+  localDate: LocalDate,
+  now: Date = new Date(),
+): Promise<WeightLog> {
+  const existing = await db
+    .select()
+    .from(weightLogs)
+    .where(
+      and(
+        eq(weightLogs.userId, userId),
+        eq(weightLogs.localDate, localDate),
+        isNull(weightLogs.deletedAt),
+      ),
+    )
+    .get();
+  if (!existing) return addWeight(db, userId, weightKg, localDate, now);
+  const updatedAt = nowIso(now);
+  await db.update(weightLogs).set({ weightKg, updatedAt }).where(eq(weightLogs.id, existing.id));
+  return { ...existing, weightKg, updatedAt };
+}
+
+export async function deleteWeight(db: Db, id: string, now: Date = new Date()): Promise<void> {
+  const ts = nowIso(now);
+  await db.update(weightLogs).set({ deletedAt: ts, updatedAt: ts }).where(eq(weightLogs.id, id));
+}

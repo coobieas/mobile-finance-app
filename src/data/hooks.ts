@@ -25,7 +25,9 @@ import {
   type PortionInput,
 } from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
-import { addWeight, latestWeight } from '@/repositories/weight';
+import { targetsForWeight } from '@/features/profile/model';
+import { toLocalDate } from '@/lib/local-date';
+import { deleteWeight, latestWeight, listWeights, setWeightForDay } from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
 import { useUserId } from '@/stores/session';
 
@@ -34,7 +36,9 @@ import { useOffClient } from './off-context';
 
 export const queryKeys = {
   profile: (userId: string) => ['profile', userId] as const,
+  weightAll: (userId: string) => ['weight', userId] as const,
   latestWeight: (userId: string) => ['weight', userId, 'latest'] as const,
+  weights: (userId: string) => ['weight', userId, 'list'] as const,
   diaryAll: (userId: string) => ['diary', userId] as const,
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
@@ -79,14 +83,14 @@ export function useSaveProfile() {
       const saved = await saveProfile(db, { ...profile, userId });
       const last = await latestWeight(db, userId);
       if (!last || last.weightKg !== weightKg) {
-        await addWeight(db, userId, weightKg, today);
+        await setWeightForDay(db, userId, weightKg, today);
       }
       return saved;
     },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.latestWeight(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.weightAll(userId) }),
       ]);
     },
   });
@@ -268,5 +272,54 @@ export function useSaveOffProduct() {
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${food.id}`) }),
       ]),
+  });
+}
+
+export function useWeights() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({ queryKey: queryKeys.weights(userId), queryFn: () => listWeights(db, userId) });
+}
+
+/**
+ * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
+ * the latest one, the norm is recalculated; the new kcal target is returned in that case.
+ */
+export function useLogWeight() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (weightKg: number): Promise<{ newKcal: number | null }> => {
+      const today = toLocalDate();
+      await setWeightForDay(db, userId, weightKg, today);
+      const profile = await getProfile(db, userId);
+      const targets = profile ? targetsForWeight(profile, weightKg, today) : null;
+      if (!profile || !targets) return { newKcal: null };
+      const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = profile;
+      await saveProfile(db, {
+        ...rest,
+        targetKcal: targets.kcal,
+        proteinG: targets.proteinG,
+        fatG: targets.fatG,
+        carbsG: targets.carbsG,
+      });
+      return { newKcal: targets.kcal };
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.weightAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+      ]),
+  });
+}
+
+export function useDeleteWeight() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteWeight(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.weightAll(userId) }),
   });
 }

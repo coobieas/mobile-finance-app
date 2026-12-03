@@ -14,6 +14,7 @@ Calorie-tracking app (iOS + Android). UI language is Russian; all user-facing st
 - Screen tests: `renderWithApp` from `test-utils/render.tsx` and the expo-router mock in `test-utils/router-mock.ts` (call `resetRouterMock()` in `beforeEach`). Testing Library 14 is async: `await render`, `await fireEvent…`. Tests must pass in any order: check with `npx jest --randomize`.
 - Food search matches on `foods.search_name` (`normalizeSearch`: lower case, ё → е), because SQLite `LIKE`/`LOWER` only fold ASCII. Set it whenever a food's name or brand changes.
 - Open Food Facts (`src/services/off/`): at most 15 product reads and 10 searches a minute per user, enforced client-side; search runs only on an explicit action, never per keystroke. The parser accepts both the v3.5+ `nutrition.aggregated_set` shape and the older `nutriments` `_100g` keys. Products the user opens are cached in `foods` (source `off`); editing one makes it `user` and later downloads leave it alone. Show the ODbL attribution wherever OFF data is listed.
+- Russian plurals: avoid `{{count}}` sentences that need plural forms (Hermes may lack `Intl.PluralRules`); phrase strings so the number needs no agreement.
 - Before finishing: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`.
 
 ## Expo has changed — do not trust your training data
