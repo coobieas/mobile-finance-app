@@ -1,12 +1,19 @@
 /**
  * @jest-environment node
  */
-import { diaryEntries, foods, weightLogs } from '@/db/schema';
+import { diaryEntries, favorites, foods, weightLogs } from '@/db/schema';
 import { BACKUP_FORMAT, backupFileName, parseBackup, type Backup } from '@/features/backup/model';
 import { exportBackup, restoreBackup } from '@/repositories/backup';
 import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
-import { createFood, listPortions, saveOffProduct, searchUserFoods } from '@/repositories/foods';
+import {
+  createFood,
+  getFood,
+  listPortions,
+  saveOffProduct,
+  searchUserFoods,
+  updateFood,
+} from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { getRecipe, saveRecipe } from '@/repositories/recipes';
 import type { Db } from '@/repositories/types';
@@ -184,6 +191,49 @@ describe('backup and restore', () => {
     await saveProfile(newPhone, profile(NEW_PHONE, 1800), at(9));
     restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
     expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1800 });
+  });
+
+  it('takes a food edited later on the old phone, and keeps a later edit on the new one', async () => {
+    const { id } = await createFood(
+      oldPhone,
+      OLD_PHONE,
+      { name: 'Гречка', brand: null, ...per100 },
+      [],
+      at(0),
+    );
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    await updateFood(oldPhone, id, { name: 'Гречка варёная', brand: null, ...per100 }, [], at(5));
+    expect(restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE)).foods).toBe(1);
+    expect(await getFood(newPhone, id)).toMatchObject({
+      name: 'Гречка варёная',
+      userId: NEW_PHONE,
+    });
+
+    await updateFood(newPhone, id, { name: 'Гречка ядрица', brand: null, ...per100 }, [], at(9));
+    expect(restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE)).foods).toBe(0);
+    expect((await getFood(newPhone, id))?.name).toBe('Гречка ядрица');
+  });
+
+  it('keeps one favorite per food, with the newer of the two states', async () => {
+    const { id } = await createFood(
+      oldPhone,
+      OLD_PHONE,
+      { name: 'Гречка', brand: null, ...per100 },
+      [],
+      at(0),
+    );
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    // Both phones star the food on their own, so the two rows have different ids.
+    await setFavorite(newPhone, NEW_PHONE, `food:${id}`, true, at(1));
+    await setFavorite(oldPhone, OLD_PHONE, `food:${id}`, true, at(2));
+    await setFavorite(oldPhone, OLD_PHONE, `food:${id}`, false, at(5));
+
+    const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+
+    expect(summary.favorites).toBe(1);
+    expect(await newPhone.select().from(favorites).all()).toHaveLength(1);
+    expect(await listFavoriteFoods(newPhone, NEW_PHONE)).toEqual([]);
   });
 
   it('writes nothing when one row fails', async () => {
