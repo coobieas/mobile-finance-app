@@ -10,7 +10,7 @@ import { addDays, type LocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
 import { useSelectedDate, useSession } from '@/stores/session';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
-import { ProgressBar } from '@/ui/progress';
+import { MacroProgress, ProgressBar } from '@/ui/progress';
 import { useColors } from '@/ui/theme';
 
 export default function DiaryScreen() {
@@ -130,19 +130,19 @@ function Summary({ profile, entries }: { profile: Profile; entries: DiaryEntry[]
       </View>
       <ProgressBar value={total.kcal} max={profile.targetKcal} height={10} />
       <View style={styles.macros}>
-        <Macro
+        <MacroProgress
           label={t('diary.macros.protein')}
           eaten={total.protein}
           target={profile.proteinG}
           color={c.protein}
         />
-        <Macro
+        <MacroProgress
           label={t('diary.macros.fat')}
           eaten={total.fat}
           target={profile.fatG}
           color={c.fat}
         />
-        <Macro
+        <MacroProgress
           label={t('diary.macros.carbs')}
           eaten={total.carbs}
           target={profile.carbsG}
@@ -169,29 +169,6 @@ function Stat({
       <AppText variant="caption">{label}</AppText>
       <AppText variant="big" style={color ? { color } : undefined} testID={testID}>
         {value}
-      </AppText>
-    </View>
-  );
-}
-
-function Macro({
-  label,
-  eaten,
-  target,
-  color,
-}: {
-  label: string;
-  eaten: number;
-  target: number;
-  color: ColorValue;
-}) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.macro}>
-      <AppText variant="caption">{label}</AppText>
-      <ProgressBar value={eaten} max={target} color={color} height={6} />
-      <AppText variant="caption">
-        {t('diary.macroProgress', { eaten: formatNum(eaten), target: formatNum(target) })}
       </AppText>
     </View>
   );
@@ -281,7 +258,6 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
   stat: { alignItems: 'center', flex: 1, gap: 2 },
   macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  macro: { flex: 1, gap: 4 },
   meal: { gap: 4 },
   mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   entry: {

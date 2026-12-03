@@ -1,0 +1,95 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+
+import StatsScreen from '@/app/stats';
+import { addDays, toLocalDate } from '@/lib/local-date';
+import { addEntry } from '@/repositories/diary';
+import { saveProfile } from '@/repositories/profile';
+import type { Db } from '@/repositories/types';
+import { useSession } from '@/stores/session';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+let db: Db;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+  resetRouterMock();
+  await saveProfile(db, {
+    userId: TEST_USER,
+    sex: 'female',
+    birthDate: '1990-01-01',
+    heightCm: 168,
+    activityLevel: 'light',
+    goal: 'lose',
+    targetKcal: 2000,
+    proteinG: 110,
+    fatG: 60,
+    carbsG: 220,
+    macrosCustom: false,
+  });
+});
+
+function entry(localDate: string, kcal: number) {
+  return addEntry(db, {
+    userId: TEST_USER,
+    localDate,
+    eatenAt: new Date().toISOString(),
+    meal: 'lunch',
+    foodRef: null,
+    name: 'Обед',
+    grams: null,
+    kcal,
+    protein: 100,
+    fat: 50,
+    carbs: 200,
+    method: 'manual',
+  });
+}
+
+describe('StatsScreen', () => {
+  it('shows the average of finished days against the target, and every day', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1700);
+    await entry(addDays(today, -3), 1900);
+    await entry(today, 400); // today is not finished, so it is left out of the average
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByTestId('average-kcal')).toHaveTextContent('1800 ккал');
+    expect(screen.getByText('Норма 2000 ккал · на 200 ккал меньше нормы')).toBeTruthy();
+    expect(screen.getByText('Дней с записями: 3 из 7')).toBeTruthy();
+    expect(screen.getByText(/Учтены полные дни с записями: 2\./)).toBeTruthy();
+    expect(screen.getByLabelText('Сегодня: 400 ккал')).toBeTruthy();
+    expect(screen.getByLabelText('Вчера: 1700 ккал')).toBeTruthy();
+    expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(4);
+  });
+
+  it('switches to 30 days', async () => {
+    await entry(addDays(toLocalDate(), -20), 2300);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(
+      await screen.findByText('Средние появятся, когда закончится первый день с записями.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText('30 дней'));
+    expect(await screen.findByText('Дней с записями: 1 из 30')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('average-kcal')).toHaveTextContent('2300 ккал'));
+    expect(screen.getByText(/на 300 ккал больше нормы/)).toBeTruthy();
+  });
+
+  it('opens a day in the diary', async () => {
+    const day = addDays(toLocalDate(), -1);
+    await entry(day, 1700);
+    await renderWithApp(<StatsScreen />, db);
+
+    await fireEvent.press(await screen.findByLabelText('Вчера: 1700 ккал'));
+    expect(useSession.getState().selectedDate).toBe(day);
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
+  });
+});

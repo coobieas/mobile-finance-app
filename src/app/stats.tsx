@@ -1,0 +1,218 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { useDailyTotals, useProfile } from '@/data/hooks';
+import type { Profile } from '@/db/schema';
+import {
+  barScale,
+  fillPeriod,
+  periodRange,
+  periodValues,
+  summarize,
+  type Period,
+  type PeriodSummary,
+} from '@/features/stats/model';
+import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
+import type { DayTotals } from '@/repositories/diary';
+import { useToday } from '@/lib/use-today';
+import { useSession } from '@/stores/session';
+import { Segmented } from '@/ui/form';
+import { SectionTitle } from '@/ui/list';
+import { AppText, Card, CenterMessage } from '@/ui/primitives';
+import { MacroProgress } from '@/ui/progress';
+import { useColors } from '@/ui/theme';
+
+/** Calories by day against the target, and average calories and macros, for 7 or 30 days. */
+export default function StatsScreen() {
+  const { t } = useTranslation();
+  const profile = useProfile();
+
+  if (profile.isPending) return <CenterMessage loading />;
+  if (profile.isError || !profile.data)
+    return <CenterMessage>{t('common.loadError')}</CenterMessage>;
+  return <Stats profile={profile.data} />;
+}
+
+function Stats({ profile }: { profile: Profile }) {
+  const { t } = useTranslation();
+  const today = useToday();
+  const [period, setPeriod] = useState<Period>('7');
+  const { from, to } = periodRange(today, period);
+  const totals = useDailyTotals(from, to);
+  const days = fillPeriod(totals.data ?? [], today, period);
+  const summary = summarize(days, today);
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
+      <Segmented
+        options={periodValues.map((value) => ({ value, label: t(`stats.periods.${value}`) }))}
+        value={period}
+        onChange={setPeriod}
+      />
+      {totals.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
+      {totals.isPending ? (
+        <ActivityIndicator style={styles.spinner} />
+      ) : (
+        <>
+          <Average profile={profile} summary={summary} total={days.length} />
+          <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
+          <DayBars days={days} targetKcal={profile.targetKcal} today={today} />
+          <AppText variant="caption">{t('stats.daysHint')}</AppText>
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function Average({
+  profile,
+  summary,
+  total,
+}: {
+  profile: Profile;
+  summary: PeriodSummary;
+  total: number;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const { average } = summary;
+  const diff = average ? Math.round(average.kcal - profile.targetKcal) : 0;
+
+  return (
+    <Card>
+      <AppText variant="caption">{t('stats.averageTitle')}</AppText>
+      {average ? (
+        <>
+          <AppText variant="big" testID="average-kcal">
+            {t('stats.averageKcal', { kcal: formatNum(average.kcal) })}
+          </AppText>
+          <AppText variant="muted">
+            {t('stats.target', { kcal: formatNum(profile.targetKcal) })}
+            {' · '}
+            {diff === 0
+              ? t('stats.onTarget')
+              : t(diff < 0 ? 'stats.belowTarget' : 'stats.aboveTarget', {
+                  kcal: formatNum(Math.abs(diff)),
+                })}
+          </AppText>
+          <View style={styles.macros}>
+            <MacroProgress
+              label={t('diary.macros.protein')}
+              eaten={average.protein}
+              target={profile.proteinG}
+              color={c.protein}
+            />
+            <MacroProgress
+              label={t('diary.macros.fat')}
+              eaten={average.fat}
+              target={profile.fatG}
+              color={c.fat}
+            />
+            <MacroProgress
+              label={t('diary.macros.carbs')}
+              eaten={average.carbs}
+              target={profile.carbsG}
+              color={c.carbs}
+            />
+          </View>
+          <AppText variant="caption">
+            {t('stats.averagedDays', { days: summary.averagedDays })}
+          </AppText>
+        </>
+      ) : (
+        <AppText variant="muted">{t('stats.notEnough')}</AppText>
+      )}
+      <AppText variant="caption">
+        {t('stats.loggedDays', { logged: summary.loggedDays, total })}
+      </AppText>
+    </Card>
+  );
+}
+
+/**
+ * One horizontal bar per day, newest first, on a shared scale with a mark at the target.
+ * Each row is also the day's line in a table (date and number), so nothing relies on the bar.
+ */
+function DayBars({
+  days,
+  targetKcal,
+  today,
+}: {
+  days: DayTotals[];
+  targetKcal: number;
+  today: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const setDate = useSession((s) => s.setSelectedDate);
+  const scale = barScale(days, targetKcal);
+  const targetAt = `${(targetKcal / scale) * 100}%` as const;
+
+  return (
+    <Card style={styles.days}>
+      {days.map((d) => {
+        const rel = relativeDay(d.localDate, today);
+        const label = rel ? t(`days.${rel}`) : formatShortDay(d.localDate, i18n.language);
+        const value = d.entries > 0 ? t('stats.dayValue', { kcal: formatNum(d.kcal) }) : null;
+        return (
+          <Pressable
+            key={d.localDate}
+            accessibilityRole="button"
+            accessibilityLabel={t('stats.dayLabel', {
+              day: label,
+              value: value ?? t('stats.dayEmpty'),
+            })}
+            onPress={() => {
+              setDate(d.localDate);
+              router.dismissTo('/');
+            }}
+            style={({ pressed }) => [styles.day, pressed && { opacity: 0.6 }]}
+          >
+            <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
+              {label}
+            </AppText>
+            <View style={[styles.track, { backgroundColor: c.track }]}>
+              {d.kcal > 0 ? (
+                <View
+                  style={[
+                    styles.fill,
+                    { width: `${(d.kcal / scale) * 100}%`, backgroundColor: c.primary },
+                  ]}
+                />
+              ) : null}
+              <View style={[styles.targetMark, { left: targetAt, backgroundColor: c.text }]} />
+            </View>
+            <AppText
+              variant="caption"
+              style={[styles.dayValue, value ? { color: c.text } : null]}
+              numberOfLines={1}
+            >
+              {value ?? '—'}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </Card>
+  );
+}
+
+const BAR = 8;
+
+const styles = StyleSheet.create({
+  container: { padding: 16, gap: 12, paddingBottom: 40 },
+  spinner: { marginVertical: 24 },
+  macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  days: { gap: 0, paddingVertical: 6 },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
+  dayLabel: { width: 96 },
+  track: { flex: 1, height: BAR, justifyContent: 'center' },
+  fill: {
+    height: BAR,
+    borderTopRightRadius: BAR / 2,
+    borderBottomRightRadius: BAR / 2,
+  },
+  targetMark: { position: 'absolute', width: 2, height: BAR * 2, marginLeft: -1 },
+  dayValue: { width: 84, textAlign: 'right', fontVariant: ['tabular-nums'] },
+});
