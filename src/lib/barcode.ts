@@ -43,6 +43,18 @@ export function expandUpcE(code: string): string | null {
   return `${code[0]}${body}${code[7]}`;
 }
 
+/**
+ * A UPC-E code as a scanner reported it, as the full 8 digits where it can be: six digits
+ * alone get number system 0, and seven get their check digit (the bars encode it, so the
+ * scanner has verified it already). A longer code was already expanded and stays as it is.
+ */
+function fullUpcE(code: string): string {
+  const withSystem = /^\d{6}$/.test(code) ? `0${code}` : code;
+  if (!/^[01]\d{6}$/.test(withSystem)) return code;
+  const upcA = expandUpcE(`${withSystem}0`);
+  return upcA ? `${withSystem}${checkDigit(upcA.slice(0, 11))}` : code;
+}
+
 /** Barcode types worth scanning on food packaging. */
 export const FOOD_BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e'] as const;
 
@@ -55,7 +67,10 @@ export function barcodeFromScan(type: string, data: string): string | null {
   // 'upc_e' from expo-camera; older iOS builds report 'org.gs1.UPC-E'.
   const kind = type.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (kind.endsWith('upce')) {
-    const upcA = expandUpcE(code);
+    const full = fullUpcE(code);
+    // Some scanners report UPC-E already expanded to UPC-A or EAN-13.
+    if (full.length !== 8) return normalizeBarcode(full);
+    const upcA = expandUpcE(full);
     return upcA ? normalizeBarcode(upcA) : null;
   }
   return normalizeBarcode(code);
