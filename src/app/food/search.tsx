@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { useFoodSearch, useRecentEntries } from '@/data/hooks';
-import type { Food } from '@/db/schema';
+import { useFoodSearch, useOffSearch, useRecentEntries, useSaveOffProduct } from '@/data/hooks';
+import type { Per100 } from '@/domain/nutrition';
 import { formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
 import { useDebounced } from '@/lib/use-debounced';
 import type { RecentEntry } from '@/repositories/diary';
+import { OffRequestError } from '@/services/off/client';
+import type { OffProduct } from '@/services/off/parse';
 import { ListRow, SectionTitle } from '@/ui/list';
 import { AppText, Button, Card } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
@@ -25,6 +27,25 @@ export default function FoodSearchScreen() {
   const debounced = useDebounced(query.trim(), 200);
   const recent = useRecentEntries(debounced);
   const foods = useFoodSearch(debounced);
+  // Open Food Facts allows 10 searches a minute, so it runs only on an explicit action.
+  const [offQuery, setOffQuery] = useState('');
+  const off = useOffSearch(offQuery);
+  const saveOff = useSaveOffProduct();
+  const trimmed = query.trim();
+  const canSearchOff = trimmed.length >= 2 && trimmed !== offQuery;
+  const searchOff = () => {
+    if (trimmed.length >= 2) setOffQuery(trimmed);
+  };
+  const openOff = (product: OffProduct) =>
+    saveOff.mutate(
+      { product, fallbackName: t('search.offUnnamed', { barcode: product.barcode }) },
+      {
+        onSuccess: (food) =>
+          router.push({ pathname: '/food/add', params: { ...target, ref: userFoodRef(food.id) } }),
+      },
+    );
+  const offError =
+    off.error instanceof OffRequestError ? t(`search.offErrors.${off.error.error.kind}`) : null;
 
   const recentRows = recent.data ?? [];
   const foodRows = foods.data ?? [];
@@ -57,6 +78,7 @@ export default function FoodSearchScreen() {
         autoCorrect={false}
         clearButtonMode="while-editing"
         returnKeyType="search"
+        onSubmitEditing={searchOff}
         style={[styles.search, { backgroundColor: c.input, color: c.text, borderColor: c.border }]}
       />
 
@@ -123,22 +145,68 @@ export default function FoodSearchScreen() {
         </>
       ) : null}
 
-      {nothing ? (
+      {nothing && !offQuery ? (
         <AppText variant="muted" style={styles.empty}>
           {debounced ? t('search.empty') : t('search.firstRun')}
         </AppText>
+      ) : null}
+
+      {canSearchOff ? (
+        <Button
+          variant="ghost"
+          title={t('search.offButton', { query: trimmed })}
+          onPress={searchOff}
+        />
+      ) : null}
+
+      {offQuery ? (
+        <>
+          <SectionTitle>{t('search.offTitle')}</SectionTitle>
+          {off.isFetching ? <ActivityIndicator style={styles.spinner} /> : null}
+          {offError ? <AppText style={{ color: c.danger }}>{offError}</AppText> : null}
+          {off.isSuccess && off.data.length === 0 ? (
+            <AppText variant="muted">{t('search.offEmpty')}</AppText>
+          ) : null}
+          {off.data && off.data.length > 0 ? (
+            <Card style={styles.list}>
+              {off.data.map((p, i) => (
+                <ListRow
+                  key={p.barcode}
+                  first={i === 0}
+                  title={offTitle(t, p)}
+                  subtitle={
+                    per100Line(t, p.per100) +
+                    (p.incomplete ? ` · ${t('search.offIncomplete')}` : '')
+                  }
+                  onPress={() => openOff(p)}
+                />
+              ))}
+            </Card>
+          ) : null}
+          {saveOff.isError ? (
+            <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+          ) : null}
+          <AppText variant="caption">{t('search.offAttribution')}</AppText>
+        </>
       ) : null}
     </ScrollView>
   );
 }
 
-function per100Line(t: ReturnType<typeof useTranslation>['t'], f: Food) {
+type T = ReturnType<typeof useTranslation>['t'];
+
+function per100Line(t: T, f: Per100) {
   return t('search.per100', {
     kcal: formatNum(f.kcal100),
     protein: formatNum(f.protein100, 1),
     fat: formatNum(f.fat100, 1),
     carbs: formatNum(f.carbs100, 1),
   });
+}
+
+function offTitle(t: T, p: OffProduct) {
+  const name = p.name ?? t('search.offUnnamed', { barcode: p.barcode });
+  return p.brand ? `${name}, ${p.brand}` : name;
 }
 
 const styles = StyleSheet.create({
@@ -154,4 +222,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { paddingVertical: 4, gap: 0 },
   empty: { textAlign: 'center', marginTop: 16 },
+  spinner: { marginVertical: 8 },
 });

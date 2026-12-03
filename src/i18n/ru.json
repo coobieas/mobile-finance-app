@@ -161,7 +161,20 @@
     "firstRun": "Здесь появятся продукты, которые вы ели недавно, и ваши собственные продукты.",
     "per100": "на 100 г: {{kcal}} ккал · Б {{protein}} · Ж {{fat}} · У {{carbs}}",
     "recentLine": "{{grams}} г · {{kcal}} ккал",
-    "recentLineNoGrams": "{{kcal}} ккал"
+    "recentLineNoGrams": "{{kcal}} ккал",
+    "offButton": "Найти «{{query}}» в Open Food Facts",
+    "offTitle": "Open Food Facts",
+    "offEmpty": "В Open Food Facts ничего не нашлось.",
+    "offIncomplete": "БЖУ указаны не полностью",
+    "offUnnamed": "Товар {{barcode}}",
+    "offAttribution": "Данные о товарах: Open Food Facts, лицензия ODbL.",
+    "offErrors": {
+      "network": "Нет связи с Open Food Facts. Проверьте интернет.",
+      "rate_limited": "Слишком много запросов подряд. Попробуйте через минуту.",
+      "server": "Open Food Facts сейчас не отвечает. Попробуйте позже.",
+      "not_found": "Товар не найден в Open Food Facts.",
+      "no_nutrition": "У товара в Open Food Facts нет данных о калориях."
+    }
   },
   "food": {
     "addTitle": "Порция",

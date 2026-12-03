@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { foodPortions, foods, type Food, type FoodPortion } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
 import { likePatterns, normalizeSearch } from '@/lib/search';
+import type { OffProduct } from '@/services/off/parse';
 
 import type { Db } from './types';
 
@@ -60,6 +61,9 @@ export async function updateFood(
   await db
     .update(foods)
     .set({
+      // Once edited, a cached Open Food Facts product is the person's own and is never
+      // overwritten by a later download.
+      source: 'user',
       name: input.name,
       brand: input.brand,
       searchName: searchNameFor(input.name, input.brand),
@@ -140,4 +144,68 @@ export async function searchUserFoods(
     .orderBy(desc(foods.updatedAt))
     .limit(limit)
     .all();
+}
+
+export async function getUserFoodByBarcode(
+  db: Db,
+  userId: string,
+  barcode: string,
+): Promise<Food | null> {
+  const row = await db
+    .select()
+    .from(foods)
+    .where(and(eq(foods.userId, userId), eq(foods.barcode, barcode), isNull(foods.deletedAt)))
+    .orderBy(desc(foods.updatedAt))
+    .get();
+  return row ?? null;
+}
+
+/**
+ * Saves an Open Food Facts product into the user's foods, so it works offline and shows up in
+ * search next time. A product the person already has keeps their edits (source 'user');
+ * a cached OFF product is refreshed with the new data.
+ */
+export async function saveOffProduct(
+  db: Db,
+  userId: string,
+  product: OffProduct,
+  fallbackName: string,
+  now: Date = new Date(),
+): Promise<Food> {
+  const existing = await getUserFoodByBarcode(db, userId, product.barcode);
+  if (existing && existing.source !== 'off') return existing;
+
+  const ts = nowIso(now);
+  const name = product.name ?? fallbackName;
+  const fields = {
+    name,
+    brand: product.brand,
+    searchName: searchNameFor(name, product.brand),
+    kcal100: product.per100.kcal100,
+    protein100: product.per100.protein100,
+    fat100: product.per100.fat100,
+    carbs100: product.per100.carbs100,
+    isLiquid: product.isLiquid,
+    updatedAt: ts,
+  };
+  let id: string;
+  if (existing) {
+    id = existing.id;
+    await db.update(foods).set(fields).where(eq(foods.id, id));
+  } else {
+    id = newId();
+    await db.insert(foods).values({
+      ...fields,
+      id,
+      userId,
+      source: 'off',
+      sourceRef: product.barcode,
+      barcode: product.barcode,
+      createdAt: ts,
+    });
+  }
+  await replacePortions(db, id, product.portions, now);
+  const saved = await getFood(db, id);
+  if (!saved) throw new Error('Food was not saved');
+  return saved;
 }
