@@ -2,6 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 
 import { pickBackupText, shareBackupFile } from '@/services/backup/files';
+import { shareCsvFile } from '@/services/share-file';
 
 const mockFiles: Record<string, { created?: object; text?: string }> = {};
 
@@ -45,6 +46,17 @@ describe('backup files', () => {
       mimeType: 'application/json',
       UTI: 'public.json',
       dialogTitle: 'Сохранить',
+    });
+  });
+
+  it('shares a table as CSV', async () => {
+    await shareCsvFile('\uFEFFДата\r\n', 'calorie-diary-days.csv', 'Сохранить таблицу');
+    const uri = 'file:///cache/calorie-diary-days.csv';
+    expect(mockFiles[uri]?.text).toBe('\uFEFFДата\r\n');
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(uri, {
+      mimeType: 'text/csv',
+      UTI: 'public.comma-separated-values-text',
+      dialogTitle: 'Сохранить таблицу',
     });
   });
 
