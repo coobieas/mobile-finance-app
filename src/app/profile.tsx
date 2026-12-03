@@ -175,6 +175,11 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
 
       <Button
         variant="secondary"
+        title={t('profile.reminders')}
+        onPress={() => router.push('/reminders')}
+      />
+      <Button
+        variant="secondary"
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />

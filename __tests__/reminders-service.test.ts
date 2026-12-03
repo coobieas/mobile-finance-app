@@ -1,0 +1,148 @@
+import { Platform } from 'react-native';
+
+import type { PlannedReminder } from '@/features/reminders/model';
+import {
+  getReminderPermission,
+  reminderTarget,
+  requestReminderPermission,
+  scheduleReminders,
+  type ReminderTexts,
+} from '@/services/reminders/notifications';
+
+import {
+  notifications,
+  resetNotifications,
+  setNotificationPermission,
+  tapResponse,
+} from '../test-utils/notifications-mock';
+
+jest.mock('expo-notifications', () =>
+  require('../test-utils/notifications-mock').notificationsMock(),
+);
+
+const texts: ReminderTexts = {
+  channelName: 'Напоминания о еде',
+  title: (meal) =>
+    ({ breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' })[meal],
+  body: 'Запишите, что вы съели.',
+};
+const lunch: PlannedReminder = {
+  id: 'meal-lunch-2026-12-04',
+  meal: 'lunch',
+  localDate: '2026-12-04',
+  at: new Date(2026, 11, 4, 13, 30),
+};
+const dinner: PlannedReminder = {
+  id: 'meal-dinner-2026-12-04',
+  meal: 'dinner',
+  localDate: '2026-12-04',
+  at: new Date(2026, 11, 4, 19, 0),
+};
+const otherApp = { identifier: 'something-else', content: { title: 'x' }, trigger: null };
+const ids = () => notifications.scheduled.map((r) => r.identifier);
+
+beforeEach(() => {
+  resetNotifications();
+});
+
+describe('scheduleReminders', () => {
+  it('schedules each reminder once, at its time, leading to its meal', async () => {
+    await scheduleReminders([lunch, dinner], texts);
+    await scheduleReminders([lunch, dinner], texts);
+
+    expect(ids()).toEqual(['meal-lunch-2026-12-04', 'meal-dinner-2026-12-04']);
+    expect(notifications.scheduled[0]).toEqual({
+      identifier: 'meal-lunch-2026-12-04',
+      content: {
+        title: 'Обед',
+        body: 'Запишите, что вы съели.',
+        data: { meal: 'lunch', date: '2026-12-04' },
+      },
+      trigger: { type: 'date', date: lunch.at, channelId: 'meal-reminders' },
+    });
+  });
+
+  it('replaces only its own reminders', async () => {
+    notifications.scheduled = [otherApp];
+    await scheduleReminders([lunch, dinner], texts);
+    await scheduleReminders([dinner], texts);
+    expect(ids()).toEqual(['something-else', 'meal-dinner-2026-12-04']);
+
+    await scheduleReminders([], texts);
+    expect(ids()).toEqual(['something-else']);
+  });
+
+  it('only clears them when notifications are not allowed, and never asks', async () => {
+    await scheduleReminders([lunch], texts);
+    setNotificationPermission({ granted: false, canAskAgain: true });
+    await scheduleReminders([lunch, dinner], texts);
+    expect(ids()).toEqual([]);
+    expect(notifications.permission.granted).toBe(false);
+  });
+
+  it('runs one call after another, so the last plan wins', async () => {
+    const first = scheduleReminders([lunch, dinner], texts);
+    const second = scheduleReminders([dinner], texts);
+    await Promise.all([first, second]);
+    expect(ids()).toEqual(['meal-dinner-2026-12-04']);
+  });
+
+  it('keeps going after a failed call', async () => {
+    const { getAllScheduledNotificationsAsync } = jest.requireMock('expo-notifications') as {
+      getAllScheduledNotificationsAsync: jest.Mock;
+    };
+    getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('native'));
+    await expect(scheduleReminders([lunch], texts)).rejects.toThrow('native');
+    await scheduleReminders([dinner], texts);
+    expect(ids()).toEqual(['meal-dinner-2026-12-04']);
+  });
+
+  it('creates the Android channel with its name', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+    try {
+      await scheduleReminders([lunch], texts);
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    }
+    expect(notifications.channels).toEqual([{ id: 'meal-reminders', name: 'Напоминания о еде' }]);
+  });
+});
+
+describe('permission', () => {
+  it('asks only when it may', async () => {
+    expect(await requestReminderPermission()).toBe('granted');
+
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: false, canAskAgain: false },
+    );
+    expect(await getReminderPermission()).toBe('denied');
+    expect(await requestReminderPermission()).toBe('blocked');
+
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: true, canAskAgain: true },
+    );
+    expect(await requestReminderPermission()).toBe('granted');
+  });
+});
+
+describe('reminderTarget', () => {
+  it('reads the meal and day of a tapped reminder', () => {
+    const response = tapResponse('meal-lunch-2026-12-04', { meal: 'lunch', date: '2026-12-04' });
+    expect(reminderTarget(response)).toEqual({ meal: 'lunch', date: '2026-12-04' });
+  });
+
+  it('ignores anything else', () => {
+    const data = { meal: 'lunch', date: '2026-12-04' };
+    expect(reminderTarget(null)).toBeNull();
+    expect(reminderTarget(undefined)).toBeNull();
+    expect(reminderTarget(tapResponse('something-else', data))).toBeNull();
+    expect(reminderTarget(tapResponse('meal-lunch', data, 'dismiss'))).toBeNull();
+    expect(
+      reminderTarget(tapResponse('meal-x', { meal: 'brunch', date: '2026-12-04' })),
+    ).toBeNull();
+    expect(reminderTarget(tapResponse('meal-x', { meal: 'lunch', date: 'tomorrow' }))).toBeNull();
+  });
+});

@@ -10,6 +10,7 @@ import { DbProvider } from '@/data/db-context';
 import { OffProvider } from '@/data/off-context';
 import { PhotoProvider } from '@/data/photo-context';
 import { db } from '@/db/client';
+import { ReminderSync } from '@/features/reminders/ReminderSync';
 import '@/i18n';
 import { getOrCreateLocalUserId } from '@/repositories/meta';
 import { useSession } from '@/stores/session';
@@ -65,6 +66,7 @@ export default function RootLayout() {
         <PhotoProvider>
           <QueryClientProvider client={queryClient}>
             <ThemeProvider value={dark ? darkTheme : lightTheme}>
+              <ReminderSync />
               <Stack>
                 <Stack.Screen
                   name="index"
@@ -90,6 +92,7 @@ export default function RootLayout() {
                 <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
                 <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
                 <Stack.Screen name="backup" options={{ title: t('backup.title') }} />
+                <Stack.Screen name="reminders" options={{ title: t('reminders.title') }} />
                 <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
                 <Stack.Screen
                   name="entry/[id]"

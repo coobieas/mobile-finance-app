@@ -52,6 +52,14 @@
           "cameraPermission": "Камера нужна, чтобы сканировать штрихкоды и фотографировать еду.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#276D2C",
+          "enableRemoteNotifications": false
+        }
       ]
     ],
     "experiments": {
