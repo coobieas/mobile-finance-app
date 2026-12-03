@@ -1,6 +1,6 @@
 /**
- * Sliding-window limiter, so the app stays under Open Food Facts limits on its own
- * (15 product reads and 10 searches per minute) instead of getting blocked.
+ * Sliding-window limiter, so the app stays under a service's limits on its own (Open Food
+ * Facts: 15 product reads and 10 searches per minute) instead of getting blocked.
  */
 export function createRateLimiter(limit: number, windowMs: number, now: () => number = Date.now) {
   let stamps: number[] = [];

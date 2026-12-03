@@ -40,9 +40,17 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Камера нужна, чтобы сканировать штрихкоды продуктов.",
+          "cameraPermission": "Камера нужна, чтобы сканировать штрихкоды и фотографировать еду.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Доступ к фото нужен, чтобы распознать еду на выбранном снимке.",
+          "cameraPermission": "Камера нужна, чтобы сканировать штрихкоды и фотографировать еду.",
+          "microphonePermission": false
         }
       ]
     ],

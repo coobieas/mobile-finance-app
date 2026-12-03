@@ -8,6 +8,7 @@ import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react
 import migrations from '../../drizzle/migrations';
 import { DbProvider } from '@/data/db-context';
 import { OffProvider } from '@/data/off-context';
+import { PhotoProvider } from '@/data/photo-context';
 import { db } from '@/db/client';
 import '@/i18n';
 import { getOrCreateLocalUserId } from '@/repositories/meta';
@@ -58,45 +59,48 @@ export default function RootLayout() {
   return (
     <DbProvider db={db}>
       <OffProvider>
-        <QueryClientProvider client={queryClient}>
-          <ThemeProvider value={dark ? darkTheme : lightTheme}>
-            <Stack>
-              <Stack.Screen
-                name="index"
-                options={{
-                  title: t('diary.title'),
-                  headerLeft: () => (
-                    <Button
-                      variant="ghost"
-                      title={t('diary.stats')}
-                      onPress={() => router.push('/stats')}
-                    />
-                  ),
-                  headerRight: () => (
-                    <Button
-                      variant="ghost"
-                      title={t('diary.profile')}
-                      onPress={() => router.push('/profile')}
-                    />
-                  ),
-                }}
-              />
-              <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
-              <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
-              <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
-              <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
-              <Stack.Screen
-                name="entry/[id]"
-                options={{ title: t('entry.editTitle'), presentation: 'modal' }}
-              />
-              <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
-              <Stack.Screen name="food/scan" options={{ title: t('scan.title') }} />
-              <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
-              <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
-              <Stack.Screen name="recipe/edit" options={{ title: t('recipe.editTitle') }} />
-            </Stack>
-          </ThemeProvider>
-        </QueryClientProvider>
+        <PhotoProvider>
+          <QueryClientProvider client={queryClient}>
+            <ThemeProvider value={dark ? darkTheme : lightTheme}>
+              <Stack>
+                <Stack.Screen
+                  name="index"
+                  options={{
+                    title: t('diary.title'),
+                    headerLeft: () => (
+                      <Button
+                        variant="ghost"
+                        title={t('diary.stats')}
+                        onPress={() => router.push('/stats')}
+                      />
+                    ),
+                    headerRight: () => (
+                      <Button
+                        variant="ghost"
+                        title={t('diary.profile')}
+                        onPress={() => router.push('/profile')}
+                      />
+                    ),
+                  }}
+                />
+                <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
+                <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
+                <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
+                <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
+                <Stack.Screen
+                  name="entry/[id]"
+                  options={{ title: t('entry.editTitle'), presentation: 'modal' }}
+                />
+                <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
+                <Stack.Screen name="food/scan" options={{ title: t('scan.title') }} />
+                <Stack.Screen name="food/photo" options={{ title: t('photo.title') }} />
+                <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
+                <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
+                <Stack.Screen name="recipe/edit" options={{ title: t('recipe.editTitle') }} />
+              </Stack>
+            </ThemeProvider>
+          </QueryClientProvider>
+        </PhotoProvider>
       </OffProvider>
     </DbProvider>
   );

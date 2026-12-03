@@ -40,10 +40,12 @@ import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
 import { deleteWeight, latestWeight, listWeights, setWeightForDay } from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
+import type { PhotoImage } from '@/services/photo/client';
 import { useUserId } from '@/stores/session';
 
 import { useDb } from './db-context';
 import { useOffClient } from './off-context';
+import { usePhotoClient } from './photo-context';
 
 export const queryKeys = {
   profile: (userId: string) => ['profile', userId] as const,
@@ -147,6 +149,25 @@ export function useAddEntry() {
         queryClient.invalidateQueries({ queryKey: queryKeys.favoriteFoods(userId) }),
       ]),
   });
+}
+
+/** Several entries at once, e.g. the dishes recognised on one photo. */
+export function useAddEntries() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (inputs: Omit<NewDiaryEntry, 'userId'>[]) => {
+      for (const input of inputs) await addEntry(db, { ...input, userId });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
+/** Sends a photo for recognition; rejects with PhotoRequestError. */
+export function usePhotoEstimate() {
+  const client = usePhotoClient();
+  return useMutation({ mutationFn: (image: PhotoImage) => client.estimate(image) });
 }
 
 export function useUpdateEntry() {

@@ -116,6 +116,12 @@ export default function FoodSearchScreen() {
         />
         <Button
           variant="secondary"
+          title={t('search.photo')}
+          onPress={() => router.push({ pathname: '/food/photo', params: target })}
+          style={styles.action}
+        />
+        <Button
+          variant="secondary"
           title={t('search.manual')}
           onPress={() => router.push({ pathname: '/entry/new', params: target })}
           style={styles.action}
