@@ -8,7 +8,10 @@ Calorie-tracking app (iOS + Android). UI language is Russian; all user-facing st
 - Every table row: UUID `id` from `newId()` (`src/lib/id.ts`), `created_at` / `updated_at` / `deleted_at` as ISO UTC strings. Delete = set `deleted_at`.
 - Diary days are grouped by `local_date` (`src/lib/local-date.ts`), never by the UTC timestamp.
 - Diary entries store a snapshot of name and nutrition; foods are referenced by `FoodRef` (`builtin:<id>` / `food:<uuid>`).
-- Screens read and write data only through repositories (to be added in `src/repositories/`), not through `db` directly.
+- Screens read and write data only through the hooks in `src/data/hooks.ts`, which call repositories in `src/repositories/`; never import `db` in a screen. Repositories take a `Db` argument so tests can pass an in-memory sql.js database (`test-utils/test-db.ts`).
+- Pure logic (formulas, form validation, parsing) lives outside components (`src/domain/`, `src/features/*/model.ts`, `src/lib/`) and has unit tests.
+- Use the themed components in `src/ui/` (`AppText`, `Button`, `Field`, `Choice`…) and `useColors()` instead of hard-coded colors, so dark mode keeps working.
+- Screen tests: `renderWithApp` from `test-utils/render.tsx` and the expo-router mock in `test-utils/router-mock.ts`. Testing Library 14 is async: `await render`, `await fireEvent…`.
 - Before finishing: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`.
 
 ## Expo has changed — do not trust your training data

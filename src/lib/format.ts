@@ -1,0 +1,74 @@
+import type { Meal } from '@/db/schema';
+
+import { addDays, fromLocalDate, isLocalDate, type LocalDate } from './local-date';
+
+/** Parses a non-negative number typed by a person; accepts a comma as decimal separator. */
+export function parseNumber(text: string): number | null {
+  const t = text.replace(/\s/g, '').replace(',', '.');
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  return Number(t);
+}
+
+/** Rounds and formats a number the Russian way (decimal comma, no grouping). */
+export function formatNum(n: number, digits = 0): string {
+  const f = 10 ** digits;
+  return String(Math.round(n * f) / f).replace('.', ',');
+}
+
+/** Number to show in an editable field: empty for zero when `blankZero` is set. */
+export function numToInput(n: number | null | undefined, blankZero = false): string {
+  if (n == null || (blankZero && n === 0)) return '';
+  return formatNum(n, 1);
+}
+
+/** Keeps digits only and inserts dots, so "15041990" becomes "15.04.1990" while typing. */
+export function maskDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean);
+  return parts.join('.');
+}
+
+/** "15.04.1990" → "1990-04-15"; null when the day does not exist. */
+export function parseRuDate(text: string): LocalDate | null {
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const value = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return isLocalDate(value) ? value : null;
+}
+
+export function formatRuDate(date: LocalDate): string {
+  const [y, m, d] = date.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+export type RelativeDay = 'today' | 'yesterday' | 'tomorrow' | null;
+
+export function relativeDay(date: LocalDate, today: LocalDate): RelativeDay {
+  if (date === today) return 'today';
+  if (date === addDays(today, -1)) return 'yesterday';
+  if (date === addDays(today, 1)) return 'tomorrow';
+  return null;
+}
+
+/** "3 декабря, ср" in the given locale; the year is added when it differs from today's. */
+export function formatDay(date: LocalDate, today: LocalDate, locale: string): string {
+  const d = fromLocalDate(date);
+  const sameYear = date.slice(0, 4) === today.slice(0, 4);
+  const day = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(d);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d);
+  return `${day}, ${weekday}`;
+}
+
+/** Meal that most people would log at this time of day. */
+export function defaultMealFor(date: Date): Meal {
+  const h = date.getHours();
+  if (h < 11) return 'breakfast';
+  if (h < 15) return 'lunch';
+  if (h < 17) return 'snack';
+  if (h < 22) return 'dinner';
+  return 'snack';
+}
