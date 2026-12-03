@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { useAddEntry, useEntry } from '@/data/hooks';
-import { mealValues, type Meal } from '@/db/schema';
+import { isMeal } from '@/db/schema';
 import { EntryForm } from '@/features/entry/EntryForm';
 import {
   draftFromEntry,
@@ -15,9 +15,6 @@ import { isLocalDate, toLocalDate } from '@/lib/local-date';
 import { CenterMessage } from '@/ui/primitives';
 
 type Params = { meal?: string; date?: string; copy?: string };
-
-const isMeal = (value: unknown): value is Meal =>
-  typeof value === 'string' && (mealValues as readonly string[]).includes(value);
 
 /** Manual entry. With `copy`, starts from an earlier entry's numbers (repeat from recents). */
 export default function NewEntryScreen() {

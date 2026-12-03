@@ -6,7 +6,8 @@ import { useDiary, useProfile } from '@/data/hooks';
 import { mealValues, type DiaryEntry, type Meal, type Profile } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
-import { addDays, toLocalDate, type LocalDate } from '@/lib/local-date';
+import { addDays, type LocalDate } from '@/lib/local-date';
+import { useToday } from '@/lib/use-today';
 import { useSelectedDate, useSession } from '@/stores/session';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { ProgressBar } from '@/ui/progress';
@@ -49,7 +50,7 @@ function DayHeader({ date }: { date: LocalDate }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const setDate = useSession((s) => s.setSelectedDate);
-  const today = toLocalDate();
+  const today = useToday();
   const rel = relativeDay(date, today);
   const title = rel ? t(`days.${rel}`) : formatDay(date, today, i18n.language);
   const subtitle = rel ? formatDay(date, today, i18n.language) : null;

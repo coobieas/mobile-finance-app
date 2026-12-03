@@ -150,4 +150,6 @@ export type RecipeItem = typeof recipeItems.$inferSelect;
 export type DiaryEntry = typeof diaryEntries.$inferSelect;
 export type Favorite = typeof favorites.$inferSelect;
 export type Meal = (typeof mealValues)[number];
+export const isMeal = (value: unknown): value is Meal =>
+  typeof value === 'string' && (mealValues as readonly string[]).includes(value);
 export type EntryMethod = (typeof entryMethodValues)[number];
