@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { foodPortions, foods, type Food, type FoodPortion } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
 import { likePatterns, normalizeSearch } from '@/lib/search';
+import { createSerialQueue } from '@/lib/serial';
 import type { OffProduct } from '@/services/off/parse';
 
 import type { Db } from './types';
@@ -162,17 +163,31 @@ export async function getUserFoodByBarcode(
   return row ?? null;
 }
 
+// Two saves of one product at once (a double tap) would both miss the cached row and insert
+// it twice, so saves wait for each other.
+const offSaves = createSerialQueue();
+
 /**
  * Saves an Open Food Facts product into the user's foods, so it works offline and shows up in
  * search next time. A product the person already has keeps their edits (source 'user');
  * a cached OFF product is refreshed with the new data.
  */
-export async function saveOffProduct(
+export function saveOffProduct(
   db: Db,
   userId: string,
   product: OffProduct,
   fallbackName: string,
   now: Date = new Date(),
+): Promise<Food> {
+  return offSaves(() => saveOffProductNow(db, userId, product, fallbackName, now));
+}
+
+async function saveOffProductNow(
+  db: Db,
+  userId: string,
+  product: OffProduct,
+  fallbackName: string,
+  now: Date,
 ): Promise<Food> {
   const existing = await getUserFoodByBarcode(db, userId, product.barcode);
   if (existing && existing.source !== 'off') return existing;
