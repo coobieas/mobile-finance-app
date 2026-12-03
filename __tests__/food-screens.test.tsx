@@ -6,6 +6,7 @@ import AddFoodScreen from '@/app/food/add';
 import FoodEditScreen from '@/app/food/edit';
 import FoodSearchScreen from '@/app/food/search';
 import { toLocalDate } from '@/lib/local-date';
+import { isFavorite, listFavoriteFoods, setFavorite } from '@/repositories/favorites';
 import { addEntry, listEntriesByDate } from '@/repositories/diary';
 import {
   createFood,
@@ -112,6 +113,28 @@ describe('FoodSearchScreen', () => {
       pathname: '/entry/new',
       params: { meal: 'lunch', date: '2026-12-03', copy: entry.id },
     });
+  });
+
+  it('puts starred foods first until the person types', async () => {
+    const rice = await createFood(db, TEST_USER, { ...buckwheat, name: 'Рис' });
+    await createFood(db, TEST_USER, buckwheat);
+    await setFavorite(db, TEST_USER, `food:${rice.id}`, true);
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    expect(await screen.findByText('ИЗБРАННОЕ')).toBeTruthy();
+    // Shown once, under the favorites, not again under own foods.
+    expect(screen.getAllByText('Рис')).toHaveLength(1);
+    expect(screen.getByText('Гречка')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Рис'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/add',
+      params: { meal: 'lunch', date: '2026-12-03', ref: `food:${rice.id}` },
+    });
+
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'ри');
+    await waitFor(() => expect(screen.queryByText('ИЗБРАННОЕ')).toBeNull());
+    expect(screen.getAllByText('Рис')).toHaveLength(1);
   });
 
   it('opens the barcode scanner for the same meal', async () => {
@@ -261,6 +284,43 @@ describe('AddFoodScreen', () => {
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
     const [saved] = await listEntriesByDate(db, TEST_USER, toLocalDate());
     expect(saved).toMatchObject({ name: 'Nutella, Ferrero', grams: 20, method: 'barcode' });
+  });
+
+  it('stars a food', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat);
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch' });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    await fireEvent.press(await screen.findByText('☆ Добавить в избранное'));
+    expect(await screen.findByText('★ Убрать из избранного')).toBeTruthy();
+    expect(await isFavorite(db, TEST_USER, `food:${food.id}`)).toBe(true);
+  });
+
+  it('moves a starred food to the top of the favorites when it is logged', async () => {
+    const kefir = await createFood(db, TEST_USER, { ...buckwheat, name: 'Кефир' });
+    const food = await createFood(db, TEST_USER, buckwheat);
+    await setFavorite(db, TEST_USER, `food:${kefir.id}`, true, new Date(Date.UTC(2026, 0, 2)));
+    await setFavorite(db, TEST_USER, `food:${food.id}`, true, new Date(Date.UTC(2026, 0, 3)));
+    params.mockReturnValue({ ref: `food:${kefir.id}`, meal: 'lunch' });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Добавить в дневник'));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalled());
+    expect((await listFavoriteFoods(db, TEST_USER)).map((f) => f.name)).toEqual([
+      'Кефир',
+      'Гречка',
+    ]);
+  });
+
+  it('unstars a food', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat);
+    await setFavorite(db, TEST_USER, `food:${food.id}`, true);
+    params.mockReturnValue({ ref: `food:${food.id}` });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    await fireEvent.press(await screen.findByText('★ Убрать из избранного'));
+    expect(await screen.findByText('☆ Добавить в избранное')).toBeTruthy();
+    expect(await isFavorite(db, TEST_USER, `food:${food.id}`)).toBe(false);
   });
 
   it('says so when the food is gone', async () => {

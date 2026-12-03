@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { useAddEntry, useFoodDetails } from '@/data/hooks';
+import { useAddEntry, useFoodDetails, useIsFavorite, useSetFavorite } from '@/data/hooks';
 import { isMeal } from '@/db/schema';
 import { eatenAtFor } from '@/features/entry/model';
 import { defaultGrams, entryName, type FoodDetails } from '@/features/food/model';
@@ -26,6 +26,8 @@ export default function AddFoodScreen() {
 function AddFood({ details, params }: { details: FoodDetails; params: Params }) {
   const { t } = useTranslation();
   const add = useAddEntry();
+  const favorite = useIsFavorite(details.ref);
+  const setFavorite = useSetFavorite();
   const today = toLocalDate();
   const date = params.date && isLocalDate(params.date) ? params.date : today;
 
@@ -57,6 +59,14 @@ function AddFood({ details, params }: { details: FoodDetails; params: Params }) 
       }
       footer={
         <>
+          {favorite.isSuccess ? (
+            <Button
+              variant="ghost"
+              title={favorite.data ? t('food.favoriteRemove') : t('food.favoriteAdd')}
+              loading={setFavorite.isPending}
+              onPress={() => setFavorite.mutate({ ref: details.ref, on: !favorite.data })}
+            />
+          ) : null}
           {details.foodId ? (
             <Button
               variant="ghost"

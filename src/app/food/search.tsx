@@ -3,7 +3,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { useFoodSearch, useOffSearch, useRecentEntries, useSaveOffProduct } from '@/data/hooks';
+import {
+  useFavoriteFoods,
+  useFoodSearch,
+  useOffSearch,
+  useRecentEntries,
+  useSaveOffProduct,
+} from '@/data/hooks';
+import type { Food } from '@/db/schema';
 import type { Per100 } from '@/domain/nutrition';
 import { formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
@@ -27,6 +34,7 @@ export default function FoodSearchScreen() {
   const debounced = useDebounced(query.trim(), 200);
   const recent = useRecentEntries(debounced);
   const foods = useFoodSearch(debounced);
+  const favorites = useFavoriteFoods();
   // Open Food Facts allows 10 searches a minute, so it runs only on an explicit action.
   const [offQuery, setOffQuery] = useState('');
   const off = useOffSearch(offQuery);
@@ -47,10 +55,27 @@ export default function FoodSearchScreen() {
   const offError =
     off.error instanceof OffRequestError ? t(`search.offErrors.${off.error.error.kind}`) : null;
 
+  // Starred foods head the list until the person starts typing; then search covers them.
+  const favoriteRows = debounced ? [] : (favorites.data ?? []);
+  const starred = new Set(favoriteRows.map((f) => f.id));
   const recentRows = recent.data ?? [];
-  const foodRows = foods.data ?? [];
-  const loaded = recent.isSuccess && foods.isSuccess;
-  const nothing = loaded && recentRows.length === 0 && foodRows.length === 0;
+  const foodRows = (foods.data ?? []).filter((f) => !starred.has(f.id));
+  const loaded = recent.isSuccess && foods.isSuccess && favorites.isSuccess;
+  const nothing =
+    loaded && favoriteRows.length === 0 && recentRows.length === 0 && foodRows.length === 0;
+  const openFood = (f: Food) =>
+    router.push({ pathname: '/food/add', params: { ...target, ref: userFoodRef(f.id) } });
+  const foodRow = (f: Food, i: number) => (
+    <ListRow
+      key={f.id}
+      first={i === 0}
+      title={f.brand ? `${f.name}, ${f.brand}` : f.name}
+      subtitle={
+        f.source === 'recipe' ? `${t('recipe.badge')} · ${per100Line(t, f)}` : per100Line(t, f)
+      }
+      onPress={() => openFood(f)}
+    />
+  );
 
   const openRecent = ({ entry, foodId }: RecentEntry) => {
     if (foodId) {
@@ -113,6 +138,13 @@ export default function FoodSearchScreen() {
         />
       </View>
 
+      {favoriteRows.length > 0 ? (
+        <>
+          <SectionTitle>{t('search.favorites')}</SectionTitle>
+          <Card style={styles.list}>{favoriteRows.map(foodRow)}</Card>
+        </>
+      ) : null}
+
       {recentRows.length > 0 ? (
         <>
           <SectionTitle>{debounced ? t('search.fromDiary') : t('search.recent')}</SectionTitle>
@@ -140,26 +172,7 @@ export default function FoodSearchScreen() {
       {foodRows.length > 0 ? (
         <>
           <SectionTitle>{t('search.myFoods')}</SectionTitle>
-          <Card style={styles.list}>
-            {foodRows.map((f, i) => (
-              <ListRow
-                key={f.id}
-                first={i === 0}
-                title={f.brand ? `${f.name}, ${f.brand}` : f.name}
-                subtitle={
-                  f.source === 'recipe'
-                    ? `${t('recipe.badge')} · ${per100Line(t, f)}`
-                    : per100Line(t, f)
-                }
-                onPress={() =>
-                  router.push({
-                    pathname: '/food/add',
-                    params: { ...target, ref: userFoodRef(f.id) },
-                  })
-                }
-              />
-            ))}
-          </Card>
+          <Card style={styles.list}>{foodRows.map(foodRow)}</Card>
         </>
       ) : null}
 

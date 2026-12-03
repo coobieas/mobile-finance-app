@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import type { DiaryEntry } from '@/db/schema';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
-import { parseFoodRef } from '@/lib/food-ref';
+import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
 import {
   addEntry,
@@ -27,6 +27,12 @@ import {
   type FoodInput,
   type PortionInput,
 } from '@/repositories/foods';
+import {
+  isFavorite,
+  listFavoriteFoods,
+  setFavorite,
+  touchFavorite,
+} from '@/repositories/favorites';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { getRecipe, saveRecipe, type RecipeInput } from '@/repositories/recipes';
 import { targetsForWeight } from '@/features/profile/model';
@@ -51,6 +57,9 @@ export const queryKeys = {
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   food: (ref: string) => ['food', ref] as const,
   offSearch: (query: string) => ['off', 'search', query] as const,
+  favorite: (userId: string, ref: string) => ['favorites', userId, ref] as const,
+  /** Under the foods key, so editing or deleting a food refreshes the list. */
+  favoriteFoods: (userId: string) => ['foods', userId, 'favorites'] as const,
 };
 
 export function useProfile() {
@@ -124,8 +133,16 @@ export function useAddEntry() {
   const userId = useUserId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: Omit<NewDiaryEntry, 'userId'>) => addEntry(db, { ...input, userId }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+    mutationFn: async (input: Omit<NewDiaryEntry, 'userId'>) => {
+      const entry = await addEntry(db, { ...input, userId });
+      if (input.foodRef) await touchFavorite(db, userId, input.foodRef);
+      return entry;
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.favoriteFoods(userId) }),
+      ]),
   });
 }
 
@@ -301,6 +318,39 @@ export function useBarcodeLookup() {
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
       ]),
+  });
+}
+
+export function useIsFavorite(ref: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.favorite(userId, ref),
+    queryFn: () => isFavorite(db, userId, ref),
+  });
+}
+
+export function useSetFavorite() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ref, on }: { ref: FoodRef; on: boolean }) => setFavorite(db, userId, ref, on),
+    onSuccess: (_data, { ref }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.favorite(userId, ref) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.favoriteFoods(userId) }),
+      ]),
+  });
+}
+
+/** Starred foods for the search screen. */
+export function useFavoriteFoods() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.favoriteFoods(userId),
+    queryFn: () => listFavoriteFoods(db, userId),
   });
 }
 
