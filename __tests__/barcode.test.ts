@@ -40,6 +40,15 @@ describe('scanned barcodes', () => {
     expect(barcodeFromScan('upc_a', '036000291452')).toBe('0036000291452');
   });
 
+  it('reads UPC-E however the scanner reports it', () => {
+    expect(barcodeFromScan('upc_e', '425261')).toBe('0042100005264'); // digits only
+    expect(barcodeFromScan('upc_e', '0425261')).toBe('0042100005264'); // no check digit
+    expect(barcodeFromScan('upc_e', '042100005264')).toBe('0042100005264'); // as UPC-A
+    expect(barcodeFromScan('upc_e', '0042100005264')).toBe('0042100005264'); // as EAN-13
+    expect(barcodeFromScan('upc_e', '042100005265')).toBeNull();
+    expect(barcodeFromScan('upc_e', '4252614')).toBeNull(); // number system must be 0 or 1
+  });
+
   it('ignores misreads', () => {
     expect(barcodeFromScan('ean13', '4607001771778')).toBeNull();
     expect(barcodeFromScan('upc_e', '04252615')).toBeNull();
