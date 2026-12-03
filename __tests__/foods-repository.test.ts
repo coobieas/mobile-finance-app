@@ -188,6 +188,15 @@ describe('saveOffProduct', () => {
     expect(again).toMatchObject({ id: cached.id, source: 'user', name: 'Нутелла', kcal100: 530 });
   });
 
+  it('keeps one copy when the same product is saved twice at once', async () => {
+    const [a, b] = await Promise.all([
+      saveOffProduct(db, USER, product, 'Товар'),
+      saveOffProduct(db, USER, product, 'Товар'),
+    ]);
+    expect(b.id).toBe(a.id);
+    expect(await searchUserFoods(db, USER, 'nutella')).toHaveLength(1);
+  });
+
   it('uses the fallback name when the product has none', async () => {
     const saved = await saveOffProduct(db, USER, { ...product, name: null }, 'Товар 3017624010701');
     expect(saved.name).toBe('Товар 3017624010701');
