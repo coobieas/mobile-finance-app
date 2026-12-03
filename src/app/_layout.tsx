@@ -73,14 +73,14 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
-            <Stack.Screen
-              name="entry/new"
-              options={{ title: t('entry.newTitle'), presentation: 'modal' }}
-            />
+            <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
             <Stack.Screen
               name="entry/[id]"
               options={{ title: t('entry.editTitle'), presentation: 'modal' }}
             />
+            <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
+            <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
+            <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
           </Stack>
         </ThemeProvider>
       </QueryClientProvider>

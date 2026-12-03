@@ -1,8 +1,9 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 
-import { diaryEntries, type DiaryEntry } from '@/db/schema';
+import { diaryEntries, foods, type DiaryEntry } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
 import type { LocalDate } from '@/lib/local-date';
+import { normalizeSearch } from '@/lib/search';
 
 import type { Db } from './types';
 
@@ -69,4 +70,56 @@ export async function deleteEntry(db: Db, id: string, now: Date = new Date()): P
     .update(diaryEntries)
     .set({ deletedAt: ts, updatedAt: ts })
     .where(eq(diaryEntries.id, id));
+}
+
+export interface RecentEntry {
+  /** The latest diary entry for this food or name; repeating it copies its numbers. */
+  entry: DiaryEntry;
+  /** Id of the user food behind it, or null when there is none or it was deleted. */
+  foodId: string | null;
+}
+
+/**
+ * What the person ate recently, one row per food (or per name for manual entries), newest
+ * first. Quick calories are left out: they have no name worth repeating.
+ */
+export async function listRecentEntries(
+  db: Db,
+  userId: string,
+  query = '',
+  limit = 30,
+): Promise<RecentEntry[]> {
+  const rows = await db
+    .select({
+      entry: diaryEntries,
+      last: sql<string>`max(${diaryEntries.eatenAt})`,
+      foodId: foods.id,
+    })
+    .from(diaryEntries)
+    .leftJoin(
+      foods,
+      and(sql`${diaryEntries.foodRef} = 'food:' || ${foods.id}`, isNull(foods.deletedAt)),
+    )
+    .where(
+      and(
+        eq(diaryEntries.userId, userId),
+        isNull(diaryEntries.deletedAt),
+        ne(diaryEntries.method, 'quick'),
+      ),
+    )
+    .groupBy(sql`coalesce(${diaryEntries.foodRef}, ${diaryEntries.name})`)
+    .orderBy(sql`max(${diaryEntries.eatenAt}) desc`)
+    .limit(200)
+    .all();
+
+  // Bare columns next to max() come from the row holding the max (an SQLite rule), so
+  // `entry` is the latest one. LOWER() only folds ASCII, so the name filter runs here.
+  const words = normalizeSearch(query).split(' ').filter(Boolean);
+  const result: RecentEntry[] = [];
+  for (const { entry, foodId } of rows) {
+    const name = normalizeSearch(entry.name);
+    if (words.every((w) => name.includes(w))) result.push({ entry, foodId });
+    if (result.length >= limit) break;
+  }
+  return result;
 }

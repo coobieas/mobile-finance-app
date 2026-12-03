@@ -166,3 +166,14 @@ export function kcalFromMacros(n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>):
     n.protein * KCAL_PER_GRAM.protein + n.fat * KCAL_PER_GRAM.fat + n.carbs * KCAL_PER_GRAM.carbs
   );
 }
+
+/**
+ * Calories implied by macros when they disagree with the stated calories by more than 20 %,
+ * otherwise null. Usually a typo, or calories copied from another column of the label.
+ */
+export function macroMismatch(n: Nutrients): number | null {
+  if (n.protein + n.fat + n.carbs === 0) return null;
+  const implied = kcalFromMacros(n);
+  const diff = Math.abs(implied - n.kcal) / Math.max(implied, n.kcal, 1);
+  return diff > 0.2 ? Math.round(implied) : null;
+}

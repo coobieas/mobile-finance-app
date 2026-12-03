@@ -67,6 +67,8 @@ export const foods = sqliteTable(
     barcode: text('barcode'),
     name: text('name').notNull(),
     brand: text('brand'),
+    /** Lower-cased name and brand with ё → е, for case-insensitive search (SQLite LIKE is ASCII-only). */
+    searchName: text('search_name').notNull().default(''),
     /** Nutrition per 100 g (per 100 ml when isLiquid). */
     kcal100: real('kcal_100').notNull(),
     protein100: real('protein_100').notNull(),

@@ -240,7 +240,7 @@ function MealSection({
         variant="ghost"
         title={t('diary.add')}
         accessibilityLabel={t('diary.addTo', { meal: title })}
-        onPress={() => router.push({ pathname: '/entry/new', params: { meal, date } })}
+        onPress={() => router.push({ pathname: '/food/search', params: { meal, date } })}
         style={styles.addButton}
       />
     </Card>

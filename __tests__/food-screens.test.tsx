@@ -1,0 +1,219 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
+
+import AddFoodScreen from '@/app/food/add';
+import FoodEditScreen from '@/app/food/edit';
+import FoodSearchScreen from '@/app/food/search';
+import { addEntry, listEntriesByDate } from '@/repositories/diary';
+import { createFood, getFood, listPortions, searchUserFoods } from '@/repositories/foods';
+import type { Db } from '@/repositories/types';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+const params = useLocalSearchParams as jest.Mock;
+const buckwheat = {
+  name: 'Гречка',
+  brand: null,
+  kcal100: 110,
+  protein100: 4.2,
+  fat100: 1.1,
+  carbs100: 21.3,
+};
+let db: Db;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+  resetRouterMock();
+});
+
+describe('FoodSearchScreen', () => {
+  it('explains what will appear when there is nothing yet', async () => {
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+    expect(await screen.findByText(/Здесь появятся продукты/)).toBeTruthy();
+  });
+
+  it('lists recent items and own foods, and filters them by the query', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat);
+    await createFood(db, TEST_USER, { ...buckwheat, name: 'Рис' });
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-02',
+      eatenAt: '2026-12-02T08:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Омлет',
+      grams: 150,
+      kcal: 230,
+      protein: 15,
+      fat: 17,
+      carbs: 2,
+      method: 'manual',
+    });
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    expect(await screen.findByText('Омлет')).toBeTruthy();
+    expect(screen.getByText('150 г · 230 ккал')).toBeTruthy();
+    expect(screen.getByText('Гречка')).toBeTruthy();
+    expect(screen.getByText('Рис')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'греч');
+    // Recents and foods are separate queries; wait until both show the filtered result.
+    await waitFor(() => {
+      expect(screen.queryByText('Рис')).toBeNull();
+      expect(screen.queryByText('Омлет')).toBeNull();
+    });
+
+    await fireEvent.press(screen.getByText('Гречка'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/add',
+      params: { meal: 'lunch', date: '2026-12-03', ref: `food:${food.id}` },
+    });
+  });
+
+  it('repeats a manual recent entry through the manual form', async () => {
+    const entry = await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-02',
+      eatenAt: '2026-12-02T08:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Омлет',
+      grams: 150,
+      kcal: 230,
+      protein: 15,
+      fat: 17,
+      carbs: 2,
+      method: 'manual',
+    });
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Омлет'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/entry/new',
+      params: { meal: 'lunch', date: '2026-12-03', copy: entry.id },
+    });
+  });
+
+  it('offers to create a food named after the query when nothing is found', async () => {
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'Сырники');
+    expect(await screen.findByText(/Ничего не нашли/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Новый продукт'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/edit',
+      params: { meal: 'lunch', date: '2026-12-03', name: 'Сырники' },
+    });
+  });
+});
+
+describe('AddFoodScreen', () => {
+  it('scales nutrition to the chosen portion and logs it', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat, [{ label: '1 порция', grams: 150 }]);
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch', date: '2026-12-01' });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    // The first portion is suggested: 150 g → 165 kcal.
+    expect(await screen.findByTestId('portion-kcal')).toHaveTextContent('165 ккал');
+    await fireEvent.press(screen.getByText('100 г'));
+    expect(screen.getByTestId('portion-kcal')).toHaveTextContent('110 ккал');
+    await fireEvent.changeText(screen.getByLabelText('Вес, г'), '200');
+    expect(screen.getByTestId('portion-kcal')).toHaveTextContent('220 ккал');
+
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-12-01');
+    expect(saved).toMatchObject({
+      foodRef: `food:${food.id}`,
+      name: 'Гречка',
+      grams: 200,
+      kcal: 220,
+      protein: 8.4,
+      method: 'search',
+      meal: 'lunch',
+    });
+  });
+
+  it('starts from the weight eaten last time', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat, [{ label: '1 порция', grams: 150 }]);
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch', grams: '250' });
+    await renderWithApp(<AddFoodScreen />, db);
+    expect((await screen.findByLabelText('Вес, г')).props.value).toBe('250');
+  });
+
+  it('says so when the food is gone', async () => {
+    params.mockReturnValue({ ref: 'food:missing' });
+    await renderWithApp(<AddFoodScreen />, db);
+    expect(await screen.findByText('Продукт не найден или удалён.')).toBeTruthy();
+  });
+});
+
+describe('FoodEditScreen', () => {
+  it('creates a food from search and continues to the portion screen', async () => {
+    params.mockReturnValue({ name: 'Сырники', meal: 'breakfast', date: '2026-12-03' });
+    await renderWithApp(<FoodEditScreen />, db);
+
+    expect((await screen.findByLabelText('Название')).props.value).toBe('Сырники');
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '220');
+    await fireEvent.changeText(screen.getByLabelText('Белки, г'), '15');
+    await fireEvent.changeText(screen.getByLabelText('Жиры, г'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Углеводы, г'), '18');
+    await fireEvent.press(screen.getByText('+ Добавить порцию'));
+    await fireEvent.changeText(screen.getByLabelText('Название порции'), '1 шт.');
+    await fireEvent.changeText(screen.getByLabelText('Граммы'), '60');
+    await fireEvent.press(screen.getByText('Сохранить и выбрать порцию'));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const [food] = await searchUserFoods(db, TEST_USER, 'сырники');
+    expect(food).toMatchObject({ kcal100: 220, protein100: 15, fat100: 10, carbs100: 18 });
+    expect(await listPortions(db, food.id)).toMatchObject([{ label: '1 шт.', grams: 60 }]);
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/food/add',
+      params: { ref: `food:${food.id}`, meal: 'breakfast', date: '2026-12-03' },
+    });
+  });
+
+  it('rejects impossible numbers', async () => {
+    params.mockReturnValue({});
+    await renderWithApp(<FoodEditScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Название'), 'Ошибка');
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '400');
+    await fireEvent.changeText(screen.getByLabelText('Белки, г'), '60');
+    await fireEvent.changeText(screen.getByLabelText('Углеводы, г'), '60');
+    await fireEvent.press(screen.getByText('Сохранить продукт'));
+
+    expect(screen.getByText(/вместе не могут быть больше 100 г/)).toBeTruthy();
+    expect(await searchUserFoods(db, TEST_USER, '')).toEqual([]);
+  });
+
+  it('edits and deletes an existing food', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat);
+    params.mockReturnValue({ id: food.id });
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderWithApp(<FoodEditScreen />, db);
+
+    const kcal = await screen.findByLabelText('Калории, ккал');
+    expect(kcal.props.value).toBe('110');
+    await fireEvent.changeText(kcal, '105');
+    await fireEvent.press(screen.getByText('Сохранить продукт'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getFood(db, food.id)).toMatchObject({ kcal100: 105 });
+
+    await fireEvent.press(screen.getByText('Удалить'));
+    alert.mock.calls[0][2]![1].onPress!();
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    expect(await getFood(db, food.id)).toBeNull();
+  });
+});

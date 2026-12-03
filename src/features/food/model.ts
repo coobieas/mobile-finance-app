@@ -1,0 +1,152 @@
+import type { Food, FoodPortion } from '@/db/schema';
+import { forGrams, macroMismatch, type Nutrients, type Per100 } from '@/domain/nutrition';
+import { numToInput, parseNumber } from '@/lib/format';
+import type { FoodRef } from '@/lib/food-ref';
+import type { FoodInput, PortionInput } from '@/repositories/foods';
+
+/** A food ready to be logged, whatever its source (user food now; built-in base and OFF later). */
+export interface FoodDetails {
+  ref: FoodRef;
+  /** Row id in `foods`, when the food lives there and can be edited. */
+  foodId: string | null;
+  name: string;
+  brand: string | null;
+  per100: Per100;
+  portions: PortionInput[];
+}
+
+export function detailsFromFood(food: Food, portions: FoodPortion[]): FoodDetails {
+  return {
+    ref: `food:${food.id}`,
+    foodId: food.userId ? food.id : null,
+    name: food.name,
+    brand: food.brand,
+    per100: {
+      kcal100: food.kcal100,
+      protein100: food.protein100,
+      fat100: food.fat100,
+      carbs100: food.carbs100,
+    },
+    portions: portions.map((p) => ({ label: p.label, grams: p.grams })),
+  };
+}
+
+/** Grams to suggest first: what the person ate last time, else the first portion, else 100 g. */
+export function defaultGrams(details: FoodDetails, lastGrams?: number | null): number {
+  if (lastGrams && lastGrams > 0) return lastGrams;
+  return details.portions[0]?.grams ?? 100;
+}
+
+export function nutritionFor(details: FoodDetails, grams: number): Nutrients {
+  return forGrams(details.per100, grams);
+}
+
+/** Display name for the diary: "Гречка, Мистраль". */
+export function entryName(details: Pick<FoodDetails, 'name' | 'brand'>): string {
+  return details.brand ? `${details.name}, ${details.brand}` : details.name;
+}
+
+/** The food editor form; numbers are per 100 g and stay strings until saved. */
+export interface FoodDraft {
+  name: string;
+  brand: string;
+  kcal: string;
+  protein: string;
+  fat: string;
+  carbs: string;
+  portions: { label: string; grams: string }[];
+}
+
+export function emptyFoodDraft(name = ''): FoodDraft {
+  return { name, brand: '', kcal: '', protein: '', fat: '', carbs: '', portions: [] };
+}
+
+export function draftFromFood(food: Food, portions: FoodPortion[]): FoodDraft {
+  return {
+    name: food.name,
+    brand: food.brand ?? '',
+    kcal: numToInput(food.kcal100),
+    protein: numToInput(food.protein100),
+    fat: numToInput(food.fat100),
+    carbs: numToInput(food.carbs100),
+    portions: portions.map((p) => ({ label: p.label, grams: numToInput(p.grams) })),
+  };
+}
+
+export type FoodErrorCode =
+  | 'name_required'
+  | 'kcal_out_of_range'
+  | 'macro_out_of_range'
+  | 'macros_over_100'
+  | 'portion_invalid';
+
+export type FoodField = 'name' | 'kcal' | 'protein' | 'fat' | 'carbs' | 'macros' | 'portions';
+export type FoodErrors = Partial<Record<FoodField, FoodErrorCode>>;
+
+/** Pure fat has about 900 kcal per 100 g; a little headroom for rounding on labels. */
+const MAX_KCAL_100 = 950;
+/** Protein + fat + carbs can't really exceed 100 g per 100 g; labels round, so allow 105. */
+const MAX_MACROS_SUM = 105;
+
+export function validateFood(draft: FoodDraft):
+  | { value: { food: FoodInput; portions: PortionInput[] }; errors: FoodErrors }
+  | {
+      value: null;
+      errors: FoodErrors;
+    } {
+  const errors: FoodErrors = {};
+  const name = draft.name.trim();
+  if (!name) errors.name = 'name_required';
+
+  const kcal = parseNumber(draft.kcal);
+  if (kcal == null || kcal > MAX_KCAL_100) errors.kcal = 'kcal_out_of_range';
+
+  const macros = { protein: 0, fat: 0, carbs: 0 };
+  for (const key of ['protein', 'fat', 'carbs'] as const) {
+    if (draft[key].trim() === '') continue;
+    const n = parseNumber(draft[key]);
+    if (n == null || n > 100) errors[key] = 'macro_out_of_range';
+    else macros[key] = n;
+  }
+  if (macros.protein + macros.fat + macros.carbs > MAX_MACROS_SUM)
+    errors.macros = 'macros_over_100';
+
+  const portions: PortionInput[] = [];
+  for (const p of draft.portions) {
+    const label = p.label.trim();
+    const grams = parseNumber(p.grams);
+    if (!label && p.grams.trim() === '') continue; // empty row, ignore
+    if (!label || grams == null || grams <= 0 || grams > 5000) {
+      errors.portions = 'portion_invalid';
+      continue;
+    }
+    portions.push({ label, grams });
+  }
+
+  if (Object.keys(errors).length > 0 || kcal == null) return { value: null, errors };
+  return {
+    value: {
+      food: {
+        name,
+        brand: draft.brand.trim() || null,
+        kcal100: kcal,
+        protein100: macros.protein,
+        fat100: macros.fat,
+        carbs100: macros.carbs,
+      },
+      portions,
+    },
+    errors: {},
+  };
+}
+
+export function foodMacroMismatch(draft: FoodDraft): number | null {
+  const kcal = parseNumber(draft.kcal);
+  if (kcal == null) return null;
+  return macroMismatch({
+    kcal,
+    protein: parseNumber(draft.protein) ?? 0,
+    fat: parseNumber(draft.fat) ?? 0,
+    carbs: parseNumber(draft.carbs) ?? 0,
+  });
+}
