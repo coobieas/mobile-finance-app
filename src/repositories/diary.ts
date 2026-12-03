@@ -2,7 +2,7 @@ import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import { diaryEntries, foods, type DiaryEntry } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
-import type { LocalDate } from '@/lib/local-date';
+import { fromLocalDate, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 
 import type { Db } from './types';
@@ -122,4 +122,37 @@ export async function listRecentEntries(
     if (result.length >= limit) break;
   }
   return result;
+}
+
+/**
+ * Copies entries to another day (and optionally another meal) as new entries with the same
+ * numbers. Each copy keeps its time of day, so the copied meal stays in the same order.
+ */
+export async function copyEntries(
+  db: Db,
+  entries: DiaryEntry[],
+  toDate: LocalDate,
+  meal?: DiaryEntry['meal'],
+  now: Date = new Date(),
+): Promise<DiaryEntry[]> {
+  const ts = nowIso(now);
+  const rows = entries.map((e) => {
+    const days = Math.round(
+      (fromLocalDate(toDate).getTime() - fromLocalDate(e.localDate).getTime()) / 86_400_000,
+    );
+    const eaten = new Date(e.eatenAt);
+    eaten.setDate(eaten.getDate() + days);
+    return {
+      ...e,
+      id: newId(),
+      localDate: toDate,
+      eatenAt: nowIso(eaten),
+      meal: meal ?? e.meal,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+    };
+  });
+  if (rows.length > 0) await db.insert(diaryEntries).values(rows);
+  return rows;
 }
