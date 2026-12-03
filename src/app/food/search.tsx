@@ -85,6 +85,12 @@ export default function FoodSearchScreen() {
       <View style={styles.actions}>
         <Button
           variant="secondary"
+          title={t('search.scan')}
+          onPress={() => router.push({ pathname: '/food/scan', params: target })}
+          style={styles.action}
+        />
+        <Button
+          variant="secondary"
           title={t('search.manual')}
           onPress={() => router.push({ pathname: '/entry/new', params: target })}
           style={styles.action}

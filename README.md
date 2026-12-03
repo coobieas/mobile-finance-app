@@ -41,7 +41,7 @@ npx eas-cli@latest build --profile development --platform android
 
 ```text
 src/
-  app/           экраны (Expo Router): дневник, онбординг, запись
+  app/           экраны (Expo Router): дневник, поиск, сканер штрихкодов, продукты, рецепты, профиль
   data/          хуки данных (TanStack Query) и доступ к базе для экранов
   db/            схема и клиент SQLite
   domain/        расчёт нормы калорий и БЖУ, без React и базы
@@ -53,5 +53,5 @@ src/
   ui/            тема и общие компоненты
 drizzle/         сгенерированные миграции (не править руками)
 __tests__/       тесты
-test-utils/      тестовая база (sql.js) и обёртки для экранов
+test-utils/      тестовая база (sql.js), обёртки для экранов, заглушки expo-router и expo-camera
 ```

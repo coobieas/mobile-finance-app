@@ -82,6 +82,7 @@ export default function RootLayout() {
                 options={{ title: t('entry.editTitle'), presentation: 'modal' }}
               />
               <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
+              <Stack.Screen name="food/scan" options={{ title: t('scan.title') }} />
               <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
               <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
               <Stack.Screen name="recipe/edit" options={{ title: t('recipe.editTitle') }} />
