@@ -100,6 +100,69 @@ describe('OnboardingScreen', () => {
     expect(await latestWeight(db, TEST_USER)).toMatchObject({ weightKg: 80 });
   });
 
+  it('takes an optional target weight when losing and checks its direction', async () => {
+    await renderWithApp(<OnboardingScreen />, db);
+    await fireEvent.press(await screen.findByLabelText('Женский'));
+    await fireEvent.changeText(screen.getByLabelText('Дата рождения'), birthDateFor(35));
+    await fireEvent.press(screen.getByText('Далее'));
+    await fireEvent.changeText(screen.getByLabelText('Рост, см'), '165');
+    await fireEvent.changeText(screen.getByLabelText('Вес, кг'), '72');
+    await fireEvent.press(screen.getByText('Далее'));
+    await fireEvent.press(screen.getByLabelText('Средняя'));
+    await fireEvent.press(screen.getByText('Далее'));
+
+    await fireEvent.press(screen.getByLabelText('Поддерживать вес'));
+    expect(screen.queryByLabelText('Целевой вес, кг (необязательно)')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Снизить вес'));
+    const target = screen.getByLabelText('Целевой вес, кг (необязательно)');
+    await fireEvent.changeText(target, '75');
+    await fireEvent.press(screen.getByText('Рассчитать норму'));
+    expect(
+      screen.getByText('Чтобы снизить вес, цель должна быть меньше текущего веса.'),
+    ).toBeTruthy();
+
+    await fireEvent.changeText(target, '65,5');
+    await fireEvent.press(screen.getByText('Рассчитать норму'));
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ goal: 'lose', targetWeightKg: 65.5 });
+  });
+
+  it('drops the target weight when the goal becomes maintaining', async () => {
+    await saveProfile(db, {
+      userId: TEST_USER,
+      sex: 'female',
+      birthDate: '1995-07-09',
+      heightCm: 165,
+      activityLevel: 'light',
+      goal: 'lose',
+      targetKcal: 1700,
+      proteinG: 110,
+      fatG: 55,
+      carbsG: 190,
+      macrosCustom: false,
+      targetWeightKg: 58,
+    });
+    await addWeight(db, TEST_USER, 62, '2026-11-01');
+    (router.canGoBack as jest.Mock).mockReturnValue(true);
+    await renderWithApp(<OnboardingScreen />, db);
+
+    await screen.findByLabelText('Дата рождения');
+    await fireEvent.press(screen.getByText('Далее'));
+    await fireEvent.press(screen.getByText('Далее'));
+    await fireEvent.press(screen.getByText('Далее'));
+    expect(screen.getByLabelText('Целевой вес, кг (необязательно)').props.value).toBe('58');
+    await fireEvent.press(screen.getByLabelText('Поддерживать вес'));
+    await fireEvent.press(screen.getByText('Рассчитать норму'));
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getProfile(db, TEST_USER)).toMatchObject({
+      goal: 'maintain',
+      targetWeightKg: null,
+    });
+  });
+
   it('does not let a minor through', async () => {
     await renderWithApp(<OnboardingScreen />, db);
     await fireEvent.press(await screen.findByLabelText('Женский'));

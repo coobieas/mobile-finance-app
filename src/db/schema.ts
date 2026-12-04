@@ -41,6 +41,8 @@ export const profiles = sqliteTable('profiles', {
   carbsG: integer('carbs_g').notNull(),
   /** true when the user edited macros by hand; then we stop recalculating them. */
   macrosCustom: integer('macros_custom', { mode: 'boolean' }).notNull().default(false),
+  /** Weight the person aims for, kg; null when none is set or the goal is to maintain. */
+  targetWeightKg: real('target_weight_kg'),
 });
 
 export const weightLogs = sqliteTable(

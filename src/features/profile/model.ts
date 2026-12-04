@@ -57,3 +57,22 @@ export function formatChange(kg: number): string {
   const abs = String(Math.abs(kg)).replace('.', ',');
   return kg > 0 ? `+${abs}` : `−${abs}`;
 }
+
+export interface WeightGoalProgress {
+  targetKg: number;
+  /** Kilograms still to lose or gain; 0 once the target is reached. */
+  remainingKg: number;
+  reached: boolean;
+}
+
+/** How far the current weight is from the target, in the direction of the goal. */
+export function weightGoalProgress(
+  profile: Pick<Profile, 'goal' | 'targetWeightKg'>,
+  currentKg: number | null,
+): WeightGoalProgress | null {
+  const targetKg = profile.targetWeightKg;
+  if (targetKg == null || currentKg == null || profile.goal === 'maintain') return null;
+  const left = profile.goal === 'lose' ? currentKg - targetKg : targetKg - currentKg;
+  const remainingKg = Math.max(0, Math.round(left * 10) / 10);
+  return { targetKg, remainingKg, reached: remainingKg === 0 };
+}

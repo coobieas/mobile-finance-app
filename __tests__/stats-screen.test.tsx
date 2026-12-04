@@ -131,6 +131,33 @@ describe('StatsScreen', () => {
     expect(router.push).toHaveBeenCalledWith('/profile');
   });
 
+  it('shows the target weight on the chart and how much is left', async () => {
+    const today = toLocalDate();
+    await saveProfile(db, {
+      userId: TEST_USER,
+      sex: 'female',
+      birthDate: '1990-01-01',
+      heightCm: 168,
+      activityLevel: 'light',
+      goal: 'lose',
+      targetKcal: 2000,
+      proteinG: 110,
+      fatG: 60,
+      carbsG: 220,
+      macrosCustom: false,
+      targetWeightKg: 78.5,
+    });
+    await setWeightForDay(db, TEST_USER, 81.2, addDays(today, -6));
+    await setWeightForDay(db, TEST_USER, 80.1, today);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Цель: 78,5 кг, осталось 1,6 кг')).toBeTruthy();
+    const chart = screen.getByTestId('weight-chart');
+    expect(chart.props.accessibilityLabel).toMatch(/ Цель: 78,5 кг\.$/);
+    await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 300, height: 140 } } });
+    expect(screen.getByText('цель')).toBeTruthy();
+  });
+
   it('asks for a second weighing before drawing a chart', async () => {
     await setWeightForDay(db, TEST_USER, 80, toLocalDate());
     await renderWithApp(<StatsScreen />, db);

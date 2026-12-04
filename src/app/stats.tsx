@@ -15,7 +15,8 @@ import {
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
-import { formatChange } from '@/features/profile/model';
+import { formatChange, weightGoalProgress } from '@/features/profile/model';
+import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
@@ -60,7 +61,7 @@ function Stats({ profile }: { profile: Profile }) {
       ) : (
         <>
           <Average profile={profile} summary={summary} total={days.length} />
-          <WeightCard from={from} to={to} />
+          <WeightCard profile={profile} from={from} to={to} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
@@ -146,11 +147,12 @@ function Average({
  * Weight over the period as a line on a scale that fits the values, so a change of a kilo is
  * visible. Tapping the chart shows a point's day and value; the full log is in the profile.
  */
-function WeightCard({ from, to }: { from: string; to: string }) {
+function WeightCard({ profile, from, to }: { profile: Profile; from: string; to: string }) {
   const { t, i18n } = useTranslation();
   const weights = useWeightsBetween(from, to);
   const [picked, setPicked] = useState<string | null>(null);
-  const chart = weightChart(weights.data ?? [], from, to);
+  const targetKg = profile.goal === 'maintain' ? null : profile.targetWeightKg;
+  const chart = weightChart(weights.data ?? [], from, to, targetKg);
   const points = chart?.points ?? [];
   const pickedIndex = points.findIndex((p) => p.localDate === picked);
   // The latest weighing until the person taps another point.
@@ -160,6 +162,7 @@ function WeightCard({ from, to }: { from: string; to: string }) {
   const last = points[points.length - 1];
   const kg = (value: number) => formatNum(value, 1);
   const day = (date: string) => formatShortDay(date, i18n.language);
+  const goal = last ? weightGoalProgress(profile, last.weightKg) : null;
 
   if (weights.isPending) return null;
   return (
@@ -176,23 +179,32 @@ function WeightCard({ from, to }: { from: string; to: string }) {
           <AppText variant="muted">
             {t('stats.weightChange', { change: formatChange(chart.change) })}
           </AppText>
+          {goal ? <WeightGoalText goal={goal} /> : null}
           <LineChart
             testID="weight-chart"
             points={points}
+            reference={
+              chart.target != null ? { y: chart.target, label: t('stats.weightTargetLine') } : null
+            }
             grid={chart.ticks.map((tick, i) => ({
               y: i / (chart.ticks.length - 1),
               label: kg(tick),
             }))}
             selected={index}
             onSelect={(i) => setPicked(points[i]?.localDate ?? null)}
-            accessibilityLabel={t('stats.weightChartLabel', {
-              first: kg(first.weightKg),
-              firstDay: day(first.localDate),
-              last: kg(last.weightKg),
-              lastDay: day(last.localDate),
-              min: kg(Math.min(...points.map((p) => p.weightKg))),
-              max: kg(Math.max(...points.map((p) => p.weightKg))),
-            })}
+            accessibilityLabel={[
+              t('stats.weightChartLabel', {
+                first: kg(first.weightKg),
+                firstDay: day(first.localDate),
+                last: kg(last.weightKg),
+                lastDay: day(last.localDate),
+                min: kg(Math.min(...points.map((p) => p.weightKg))),
+                max: kg(Math.max(...points.map((p) => p.weightKg))),
+              }),
+              targetKg != null ? t('stats.weightChartTarget', { value: kg(targetKg) }) : '',
+            ]
+              .join(' ')
+              .trim()}
           />
           <AppText variant="caption" accessibilityLiveRegion="polite">
             {t('stats.weightPoint', { day: day(current.localDate), value: kg(current.weightKg) })}

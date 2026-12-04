@@ -1,5 +1,11 @@
 import type { Profile, WeightLog } from '@/db/schema';
-import { formatChange, targetsForWeight, totalChange, withChanges } from '@/features/profile/model';
+import {
+  formatChange,
+  targetsForWeight,
+  totalChange,
+  weightGoalProgress,
+  withChanges,
+} from '@/features/profile/model';
 
 const profile = {
   sex: 'male',
@@ -64,5 +70,36 @@ describe('weight history', () => {
     expect(formatChange(0.4)).toBe('+0,4');
     expect(formatChange(-1.2)).toBe('−1,2');
     expect(formatChange(0)).toBe('0');
+  });
+});
+
+describe('weightGoalProgress', () => {
+  it('counts what is left in the direction of the goal', () => {
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, 69.56)).toEqual({
+      targetKg: 65,
+      remainingKg: 4.6,
+      reached: false,
+    });
+    expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 75 }, 72)).toMatchObject({
+      remainingKg: 3,
+      reached: false,
+    });
+  });
+
+  it('says the target is reached once it is passed', () => {
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, 64.2)).toEqual({
+      targetKg: 65,
+      remainingKg: 0,
+      reached: true,
+    });
+    expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 75 }, 75)).toMatchObject({
+      reached: true,
+    });
+  });
+
+  it('has nothing to show without a target, a weight, or when maintaining', () => {
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: null }, 70)).toBeNull();
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, null)).toBeNull();
+    expect(weightGoalProgress({ goal: 'maintain', targetWeightKg: 65 }, 70)).toBeNull();
   });
 });

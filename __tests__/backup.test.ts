@@ -278,6 +278,18 @@ describe('parseBackup', () => {
     expect(parsed.backup.data.foods).toEqual([]);
   });
 
+  it('carries the target weight, and reads copies made before it existed', async () => {
+    await saveProfile(oldPhone, { ...profile(OLD_PHONE, 1600), targetWeightKg: 58 }, at(1));
+    const file = await exportBackup(oldPhone, OLD_PHONE, at(30));
+    const parsed = parseBackup(JSON.stringify(file));
+    expect(parsed.ok && parsed.backup.data.profiles[0]?.targetWeightKg).toBe(58);
+
+    const older = JSON.parse(JSON.stringify(file));
+    delete older.data.profiles[0].targetWeightKg;
+    const parsedOlder = parseBackup(JSON.stringify(older));
+    expect(parsedOlder.ok && parsedOlder.backup.data.profiles[0]?.targetWeightKg).toBeNull();
+  });
+
   it('lets column defaults fill missing values', () => {
     const file = valid();
     const row = file.data.diaryEntries[0] as Record<string, unknown>;

@@ -85,9 +85,16 @@ export interface WeightChart {
   ticks: number[];
   /** Last weight minus the first one in the period, kg. */
   change: number;
+  /** Height of the target weight line, or null when there is none or it is far off. */
+  target: number | null;
 }
 
 const TICK_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20];
+/**
+ * A target this close to the period's weights is drawn and the scale stretches to it; a
+ * farther one would squash the line flat, so then only the text says how far it is.
+ */
+const NEAR_TARGET_KG = 3;
 
 /**
  * Weights of a period placed on a shared scale. The scale is not anchored at zero: a body
@@ -98,6 +105,7 @@ export function weightChart(
   weights: { localDate: LocalDate; weightKg: number }[],
   from: LocalDate,
   to: LocalDate,
+  targetKg: number | null = null,
 ): WeightChart | null {
   const span = Math.max(daysBetween(from, to), 1);
   const inPeriod = weights
@@ -106,8 +114,14 @@ export function weightChart(
   if (inPeriod.length < 2) return null;
 
   const values = inPeriod.map((w) => w.weightKg);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  const showTarget =
+    targetKg != null && targetKg >= min - NEAR_TARGET_KG && targetKg <= max + NEAR_TARGET_KG;
+  if (showTarget) {
+    min = Math.min(min, targetKg);
+    max = Math.max(max, targetKg);
+  }
   // The smallest round step that needs at most three intervals to cover the range.
   const step = TICK_STEPS.find((s) => (max - min) / s <= 3) ?? TICK_STEPS[TICK_STEPS.length - 1];
   let low = Math.floor(min / step + 1e-9) * step;
@@ -131,6 +145,7 @@ export function weightChart(
     })),
     ticks,
     change: round1(last - first),
+    target: showTarget ? (targetKg - low) / (high - low) : null,
   };
 }
 

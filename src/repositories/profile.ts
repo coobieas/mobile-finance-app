@@ -5,7 +5,11 @@ import { newId, nowIso } from '@/lib/id';
 
 import type { Db } from './types';
 
-export type ProfileInput = Omit<Profile, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>;
+/** A profile to save; a missing target weight keeps the stored one. */
+export type ProfileInput = Omit<
+  Profile,
+  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'targetWeightKg'
+> & { targetWeightKg?: number | null };
 
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const row = await db
