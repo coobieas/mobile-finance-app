@@ -8,6 +8,7 @@ import type { Db } from '@/repositories/types';
 import { addWeight, latestWeight } from '@/repositories/weight';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
 import { createTestDb } from '../test-utils/test-db';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
@@ -18,6 +19,7 @@ let db: Db;
 beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
+  resetRouterMock();
 });
 
 /** Birth date that makes the person exactly `age` years old today. */

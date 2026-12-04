@@ -11,7 +11,8 @@ Calorie-tracking app (iOS + Android). UI language is Russian; all user-facing st
 - Screens read and write data only through the hooks in `src/data/hooks.ts`, which call repositories in `src/repositories/`; never import `db` in a screen. Repositories take a `Db` argument so tests can pass an in-memory sql.js database (`test-utils/test-db.ts`).
 - Pure logic (formulas, form validation, parsing) lives outside components (`src/domain/`, `src/features/*/model.ts`, `src/lib/`) and has unit tests.
 - Use the themed components in `src/ui/` (`AppText`, `Button`, `Field`, `Choice`…) and `useColors()` instead of hard-coded colors, so dark mode keeps working.
-- Screen tests: `renderWithApp` from `test-utils/render.tsx` and the expo-router mock in `test-utils/router-mock.ts`. Testing Library 14 is async: `await render`, `await fireEvent…`.
+- Screen tests: `renderWithApp` from `test-utils/render.tsx` and the expo-router mock in `test-utils/router-mock.ts` (call `resetRouterMock()` in `beforeEach`). Testing Library 14 is async: `await render`, `await fireEvent…`. Tests must pass in any order: check with `npx jest --randomize`.
+- Food search matches on `foods.search_name` (`normalizeSearch`: lower case, ё → е), because SQLite `LIKE`/`LOWER` only fold ASCII. Set it whenever a food's name or brand changes.
 - Before finishing: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`.
 
 ## Expo has changed — do not trust your training data

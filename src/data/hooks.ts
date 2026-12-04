@@ -1,15 +1,28 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { detailsFromFood, type FoodDetails } from '@/features/food/model';
+import { parseFoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
 import {
   addEntry,
   deleteEntry,
   getEntry,
   listEntriesByDate,
+  listRecentEntries,
   updateEntry,
   type DiaryEntryPatch,
   type NewDiaryEntry,
 } from '@/repositories/diary';
+import {
+  createFood,
+  deleteFood,
+  getFood,
+  listPortions,
+  searchUserFoods,
+  updateFood,
+  type FoodInput,
+  type PortionInput,
+} from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { addWeight, latestWeight } from '@/repositories/weight';
 import { useUserId } from '@/stores/session';
@@ -22,6 +35,10 @@ export const queryKeys = {
   diaryAll: (userId: string) => ['diary', userId] as const,
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
+  recent: (userId: string, query: string) => ['diary', userId, 'recent', query] as const,
+  foodsAll: (userId: string) => ['foods', userId] as const,
+  foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
+  food: (ref: string) => ['food', ref] as const,
 };
 
 export function useProfile() {
@@ -80,9 +97,14 @@ export function useDiary(date: LocalDate) {
   });
 }
 
+/** One entry; an empty id disables the query (used when there is nothing to load). */
 export function useEntry(id: string) {
   const db = useDb();
-  return useQuery({ queryKey: queryKeys.entry(id), queryFn: () => getEntry(db, id) });
+  return useQuery({
+    queryKey: queryKeys.entry(id),
+    queryFn: () => getEntry(db, id),
+    enabled: id !== '',
+  });
 }
 
 export function useAddEntry() {
@@ -118,5 +140,98 @@ export function useDeleteEntry() {
   return useMutation({
     mutationFn: (id: string) => deleteEntry(db, id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
+/** Recent diary items, filtered by name. Lives under the diary key, so new entries refresh it. */
+export function useRecentEntries(query: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.recent(userId, query),
+    queryFn: () => listRecentEntries(db, userId, query),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useFoodSearch(query: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.foodSearch(userId, query),
+    queryFn: () => searchUserFoods(db, userId, query),
+    placeholderData: keepPreviousData,
+  });
+}
+
+async function loadFoodDetails(db: ReturnType<typeof useDb>, ref: string) {
+  const parsed = parseFoodRef(ref);
+  if (parsed?.kind !== 'food') return null; // the built-in base arrives in a later step
+  const food = await getFood(db, parsed.id);
+  if (!food) return null;
+  return detailsFromFood(food, await listPortions(db, food.id));
+}
+
+export function useFoodDetails(ref: string) {
+  const db = useDb();
+  return useQuery<FoodDetails | null>({
+    queryKey: queryKeys.food(ref),
+    queryFn: () => loadFoodDetails(db, ref),
+  });
+}
+
+/** Raw food row and portions, for the editor. */
+export function useEditableFood(id: string | undefined) {
+  const db = useDb();
+  return useQuery({
+    queryKey: ['food-edit', id ?? 'new'],
+    queryFn: async () => {
+      if (!id) return null;
+      const food = await getFood(db, id);
+      return food ? { food, portions: await listPortions(db, id) } : null;
+    },
+    gcTime: 0,
+  });
+}
+
+export function useSaveFood() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      food,
+      portions,
+    }: {
+      id?: string;
+      food: FoodInput;
+      portions: PortionInput[];
+    }) => {
+      if (id) {
+        await updateFood(db, id, food, portions);
+        return id;
+      }
+      return (await createFood(db, userId, food, portions)).id;
+    },
+    onSuccess: (id) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
+      ]),
+  });
+}
+
+export function useDeleteFood() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteFood(db, id),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+      ]),
   });
 }

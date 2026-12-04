@@ -1,0 +1,1 @@
+ALTER TABLE `foods` ADD `search_name` text DEFAULT '' NOT NULL;

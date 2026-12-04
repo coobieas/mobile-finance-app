@@ -8,6 +8,7 @@ import { addEntry, getEntry, listEntriesByDate } from '@/repositories/diary';
 import type { Db } from '@/repositories/types';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
 import { createTestDb } from '../test-utils/test-db';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
@@ -19,6 +20,7 @@ let db: Db;
 beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
+  resetRouterMock();
 });
 
 describe('NewEntryScreen', () => {
@@ -32,7 +34,7 @@ describe('NewEntryScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Белки, г'), '9');
     await fireEvent.press(screen.getByText('Добавить в дневник'));
 
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
     const [saved] = await listEntriesByDate(db, TEST_USER, '2026-11-30');
     expect(saved).toMatchObject({
       meal: 'lunch',
@@ -52,7 +54,7 @@ describe('NewEntryScreen', () => {
     await fireEvent.press(screen.getByText('Добавить в дневник'));
     expect(screen.getByText('Введите название.')).toBeTruthy();
     expect(screen.getByText('Введите калории.')).toBeTruthy();
-    expect(router.back).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 
   it('saves quick calories with only a number', async () => {
@@ -64,7 +66,7 @@ describe('NewEntryScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '250');
     await fireEvent.press(screen.getByText('Добавить в дневник'));
 
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
     const [saved] = await listEntriesByDate(db, TEST_USER, '2026-11-30');
     expect(saved).toMatchObject({ name: 'Быстрые калории', kcal: 250, method: 'quick' });
   });
@@ -78,6 +80,33 @@ describe('NewEntryScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Жиры, г'), '10');
     await fireEvent.changeText(screen.getByLabelText('Углеводы, г'), '10');
     expect(screen.getByText('По БЖУ выходит около 170 ккал. Проверьте числа.')).toBeTruthy();
+  });
+
+  it('repeats an earlier entry with its numbers', async () => {
+    const earlier = await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-11-20',
+      eatenAt: '2026-11-20T08:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Каша',
+      grams: 250,
+      kcal: 300,
+      protein: 10,
+      fat: 8,
+      carbs: 45,
+      method: 'manual',
+    });
+    params.mockReturnValue({ meal: 'dinner', date: '2026-11-30', copy: earlier.id });
+    await renderWithApp(<NewEntryScreen />, db);
+
+    expect((await screen.findByLabelText('Название')).props.value).toBe('Каша');
+    expect(screen.getByLabelText('Ужин').props.accessibilityState).toMatchObject({ checked: true });
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-11-30');
+    expect(saved).toMatchObject({ name: 'Каша', meal: 'dinner', grams: 250, kcal: 300, carbs: 45 });
   });
 });
 

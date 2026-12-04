@@ -10,6 +10,7 @@ import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
 import { createTestDb } from '../test-utils/test-db';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
@@ -53,6 +54,7 @@ function entry(localDate: string, name: string, kcal: number, meal: Meal = 'brea
 beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
+  resetRouterMock();
 });
 
 describe('DiaryScreen', () => {
@@ -130,7 +132,7 @@ describe('DiaryScreen', () => {
     expect(await screen.findByText('Сегодняшний завтрак')).toBeTruthy();
   });
 
-  it('opens the add screen for a meal and the edit screen for an entry', async () => {
+  it('opens search for a meal and the edit screen for an entry', async () => {
     await seedProfile();
     const today = toLocalDate();
     const saved = await entry(today, 'Яблоко', 80, 'snack');
@@ -138,7 +140,7 @@ describe('DiaryScreen', () => {
 
     await fireEvent.press(await screen.findByLabelText('Добавить: Перекус'));
     expect(router.push).toHaveBeenCalledWith({
-      pathname: '/entry/new',
+      pathname: '/food/search',
       params: { meal: 'snack', date: today },
     });
 

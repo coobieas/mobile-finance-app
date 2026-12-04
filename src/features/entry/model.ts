@@ -1,5 +1,5 @@
 import type { DiaryEntry, EntryMethod, Meal } from '@/db/schema';
-import { forGrams, kcalFromMacros, type Nutrients } from '@/domain/nutrition';
+import { forGrams, macroMismatch as mismatch, type Nutrients } from '@/domain/nutrition';
 import { numToInput, parseNumber } from '@/lib/format';
 import { nowIso } from '@/lib/id';
 import { fromLocalDate, type LocalDate } from '@/lib/local-date';
@@ -142,20 +142,17 @@ export function validateEntry(
   };
 }
 
-/**
- * Calories implied by the typed macros when they disagree with the typed calories by more
- * than 20 %, otherwise null. Usually a typo, or calories copied from another column.
- */
+/** Calories implied by the typed macros when they disagree with the typed calories, else null. */
 export function macroMismatch(draft: EntryDraft): number | null {
   if (draft.quick) return null;
   const kcal = parseNumber(draft.kcal);
-  const protein = parseNumber(draft.protein) ?? 0;
-  const fat = parseNumber(draft.fat) ?? 0;
-  const carbs = parseNumber(draft.carbs) ?? 0;
-  if (kcal == null || protein + fat + carbs === 0) return null;
-  const implied = kcalFromMacros({ protein, fat, carbs });
-  const diff = Math.abs(implied - kcal) / Math.max(implied, kcal, 1);
-  return diff > 0.2 ? Math.round(implied) : null;
+  if (kcal == null) return null;
+  return mismatch({
+    kcal,
+    protein: parseNumber(draft.protein) ?? 0,
+    fat: parseNumber(draft.fat) ?? 0,
+    carbs: parseNumber(draft.carbs) ?? 0,
+  });
 }
 
 /** Entries for today get the current time; entries for another day get its midday. */
