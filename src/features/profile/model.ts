@@ -45,10 +45,10 @@ export function withChanges(logs: WeightLog[]): WeightRow[] {
   });
 }
 
-/** Total change between the oldest and the newest of the given weighings, kg. */
-export function totalChange(logs: WeightLog[]): number | null {
-  if (logs.length < 2) return null;
-  return Math.round((logs[0].weightKg - logs[logs.length - 1].weightKg) * 10) / 10;
+/** Change from the first weighing ever to the latest one, kg; null until there are two. */
+export function totalChange(latest: WeightLog | null, first: WeightLog | null): number | null {
+  if (!latest || !first || latest.id === first.id) return null;
+  return Math.round((latest.weightKg - first.weightKg) * 10) / 10;
 }
 
 /** "+0,4" / "−1,2" / "0" for a change in kg. */
