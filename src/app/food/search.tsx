@@ -14,6 +14,7 @@ import type { Food } from '@/db/schema';
 import type { Per100 } from '@/domain/nutrition';
 import { formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
+import { usePhotoClient } from '@/data/photo-context';
 import { useDebounced } from '@/lib/use-debounced';
 import type { RecentEntry } from '@/repositories/diary';
 import { OffRequestError } from '@/services/off/client';
@@ -39,6 +40,7 @@ export default function FoodSearchScreen() {
   const [offQuery, setOffQuery] = useState('');
   const off = useOffSearch(offQuery);
   const saveOff = useSaveOffProduct();
+  const photo = usePhotoClient();
   const trimmed = query.trim();
   const canSearchOff = trimmed.length >= 2 && trimmed !== offQuery;
   const searchOff = () => {
@@ -114,12 +116,14 @@ export default function FoodSearchScreen() {
           onPress={() => router.push({ pathname: '/food/scan', params: target })}
           style={styles.action}
         />
-        <Button
-          variant="secondary"
-          title={t('search.photo')}
-          onPress={() => router.push({ pathname: '/food/photo', params: target })}
-          style={styles.action}
-        />
+        {photo.available ? (
+          <Button
+            variant="secondary"
+            title={t('search.photo')}
+            onPress={() => router.push({ pathname: '/food/photo', params: target })}
+            style={styles.action}
+          />
+        ) : null}
         <Button
           variant="secondary"
           title={t('search.manual')}

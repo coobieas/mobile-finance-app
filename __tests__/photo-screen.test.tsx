@@ -43,6 +43,7 @@ const estimate: PhotoEstimate = {
 };
 const photoClient = (impl: PhotoClient['estimate'], demo = false): PhotoClient => ({
   demo,
+  available: true,
   estimate: jest.fn(impl),
 });
 let db: Db;
