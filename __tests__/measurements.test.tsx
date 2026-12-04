@@ -8,8 +8,10 @@ import type { Measurement } from '@/db/schema';
 import {
   changesSinceFirst,
   draftFromMeasurement,
+  measureChart,
   validateMeasurements,
 } from '@/features/measurements/model';
+import { chartScale } from '@/lib/chart-scale';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import {
   deleteMeasurement,
@@ -81,6 +83,33 @@ describe('measurements form', () => {
     ] as Measurement[];
     expect(changesSinceFirst(rows)).toEqual({ waistCm: -4, hipsCm: null, chestCm: 1 });
     expect(changesSinceFirst([])).toEqual(none);
+  });
+
+  it('places a measurement on a chart by date, skipping days it was not taken', () => {
+    const rows = [
+      { localDate: '2026-12-03', waistCm: 80, hipsCm: 99, chestCm: null },
+      { localDate: '2026-11-23', waistCm: null, hipsCm: 100, chestCm: null },
+      { localDate: '2026-11-13', waistCm: 82, hipsCm: null, chestCm: 95 },
+      { localDate: '2026-11-03', waistCm: 84, hipsCm: null, chestCm: null },
+    ] as Measurement[];
+    expect(measureChart(rows, 'waistCm')).toEqual({
+      points: [
+        { localDate: '2026-11-03', value: 84, x: 0, y: 1 },
+        { localDate: '2026-11-13', value: 82, x: 1 / 3, y: 0.5 },
+        { localDate: '2026-12-03', value: 80, x: 1, y: 0 },
+      ],
+      ticks: [80, 82, 84],
+    });
+    expect(measureChart(rows, 'hipsCm')?.points.map((p) => p.x)).toEqual([0, 1]);
+    // Taken once: nothing to draw.
+    expect(measureChart(rows, 'chestCm')).toBeNull();
+  });
+
+  it('fits the chart scale to the values with round steps', () => {
+    // 0.7 cm would take four steps of 0.2, so the step is 0.5.
+    expect(chartScale(80.4, 81.1)).toEqual({ low: 80, high: 81.5, ticks: [80, 80.5, 81, 81.5] });
+    expect(chartScale(96, 96).ticks).toEqual([95.8, 96, 96.2]);
+    expect(chartScale(70, 85).ticks).toEqual([70, 75, 80, 85]);
   });
 });
 
@@ -157,6 +186,41 @@ describe('MeasurementsScreen', () => {
     // Hips and chest were measured only once each: nothing to compare yet.
     expect(screen.queryByTestId('change-hipsCm')).toBeNull();
     expect(screen.queryByTestId('change-chestCm')).toBeNull();
+    // Only the waist has a chart, so there is nothing to choose between.
+    expect(screen.getByTestId('measure-chart').props.accessibilityLabel).toMatch(
+      /^График, талия: 84 см .*80 см .*Наименьший 80 см, наибольший 84 см\.$/,
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('draws the chosen measurement and shows a tapped point', async () => {
+    await setMeasurementsForDay(db, TEST_USER, addDays(today, -28), {
+      waistCm: 84,
+      hipsCm: 102,
+      chestCm: null,
+    });
+    await setMeasurementsForDay(db, TEST_USER, addDays(today, -14), {
+      waistCm: 82.5,
+      hipsCm: 101,
+      chestCm: null,
+    });
+    await setMeasurementsForDay(db, TEST_USER, today, { waistCm: 81, hipsCm: 99.5, chestCm: null });
+    await renderWithApp(<MeasurementsScreen />, db);
+
+    const chart = await screen.findByTestId('measure-chart');
+    expect(chart.props.accessibilityLabel).toMatch(/^График, талия: 84 см/);
+    // The latest measurement is shown until another point is tapped.
+    expect(screen.getByText(/: 81 см$/)).toBeTruthy();
+    await fireEvent(chart, 'layout', { nativeEvent: { layout: { width: 300, height: 140 } } });
+    await fireEvent.press(chart, { nativeEvent: { locationX: 0 } });
+    expect(screen.getByText(/: 84 см$/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Бёдра' }));
+    expect(screen.getByTestId('measure-chart').props.accessibilityLabel).toMatch(
+      /^График, бёдра: 102 см .*99,5 см .*Наименьший 99,5 см, наибольший 102 см\.$/,
+    );
+    expect(screen.getByText(/: 99,5 см$/)).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Грудь' })).toBeNull();
   });
 
   it('deletes a day after asking', async () => {

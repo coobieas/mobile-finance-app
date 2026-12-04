@@ -1,4 +1,5 @@
 import type { Nutrients } from '@/domain/nutrition';
+import { chartScale, round1, scaleY } from '@/lib/chart-scale';
 import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 
@@ -89,7 +90,6 @@ export interface WeightChart {
   target: number | null;
 }
 
-const TICK_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20];
 /**
  * A target this close to the period's weights is drawn and the scale stretches to it; a
  * farther one would squash the line flat, so then only the text says how far it is.
@@ -122,17 +122,7 @@ export function weightChart(
     min = Math.min(min, targetKg);
     max = Math.max(max, targetKg);
   }
-  // The smallest round step that needs at most three intervals to cover the range.
-  const step = TICK_STEPS.find((s) => (max - min) / s <= 3) ?? TICK_STEPS[TICK_STEPS.length - 1];
-  let low = Math.floor(min / step + 1e-9) * step;
-  let high = Math.ceil(max / step - 1e-9) * step;
-  if (high - low < step) {
-    // A flat line sits in the middle rather than on an edge.
-    low -= step;
-    high += step;
-  }
-  const count = Math.round((high - low) / step);
-  const ticks = Array.from({ length: count + 1 }, (_, i) => round1(low + i * step));
+  const scale = chartScale(min, max);
   const first = values[0] ?? 0;
   const last = values[values.length - 1] ?? 0;
 
@@ -141,12 +131,10 @@ export function weightChart(
       localDate: w.localDate,
       weightKg: w.weightKg,
       x: daysBetween(from, w.localDate) / span,
-      y: (w.weightKg - low) / (high - low),
+      y: scaleY(scale, w.weightKg),
     })),
-    ticks,
+    ticks: scale.ticks,
     change: round1(last - first),
-    target: showTarget ? (targetKg - low) / (high - low) : null,
+    target: showTarget ? scaleY(scale, targetKg) : null,
   };
 }
-
-const round1 = (n: number) => Math.round(n * 10) / 10;

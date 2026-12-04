@@ -1,5 +1,7 @@
 import type { Measurement } from '@/db/schema';
+import { chartScale, scaleY } from '@/lib/chart-scale';
 import { numToInput, parseNumber } from '@/lib/format';
+import { daysBetween, type LocalDate } from '@/lib/local-date';
 
 export const measureKeys = ['waistCm', 'hipsCm', 'chestCm'] as const;
 export type MeasureKey = (typeof measureKeys)[number];
@@ -59,4 +61,45 @@ export function changesSinceFirst(rows: Measurement[]): Record<MeasureKey, numbe
       values.length < 2 ? null : Math.round((values[0] - values[values.length - 1]) * 10) / 10;
   }
   return result;
+}
+
+export interface MeasurePoint {
+  localDate: LocalDate;
+  value: number;
+  /** 0 on the first day the measurement was taken, 1 on the last. */
+  x: number;
+  y: number;
+}
+
+export interface MeasureChart {
+  /** Oldest first. */
+  points: MeasurePoint[];
+  /** Round values for the gridlines, lowest first. */
+  ticks: number[];
+}
+
+/**
+ * One measurement over every day it was taken, spaced by date, on a scale that fits the
+ * values. Null until it has been taken twice.
+ */
+export function measureChart(rows: Measurement[], key: MeasureKey): MeasureChart | null {
+  const taken: { localDate: LocalDate; value: number }[] = [];
+  for (const r of rows) {
+    const value = r[key];
+    if (value != null) taken.push({ localDate: r.localDate, value });
+  }
+  if (taken.length < 2) return null;
+  taken.sort((a, b) => a.localDate.localeCompare(b.localDate));
+  const first = taken[0].localDate;
+  const span = Math.max(daysBetween(first, taken[taken.length - 1].localDate), 1);
+  const values = taken.map((t) => t.value);
+  const scale = chartScale(Math.min(...values), Math.max(...values));
+  return {
+    points: taken.map((t) => ({
+      ...t,
+      x: daysBetween(first, t.localDate) / span,
+      y: scaleY(scale, t.value),
+    })),
+    ticks: scale.ticks,
+  };
 }

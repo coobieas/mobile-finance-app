@@ -563,6 +563,13 @@
       "hipsCm": "Бёдра: {{change}} см",
       "chestCm": "Грудь: {{change}} см"
     },
+    "names": {
+      "waistCm": "Талия",
+      "hipsCm": "Бёдра",
+      "chestCm": "Грудь"
+    },
+    "chartLabel": "График, {{name}}: {{first}} см ({{firstDay}}), {{last}} см ({{lastDay}}). Наименьший {{min}} см, наибольший {{max}} см.",
+    "point": "{{day}}: {{value}} см",
     "history": "Журнал замеров",
     "none": "Замеров пока нет.",
     "value": {

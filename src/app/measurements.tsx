@@ -4,14 +4,13 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useDeleteMeasurement, useMeasurements, useSaveMeasurements } from '@/data/hooks';
 import type { Measurement } from '@/db/schema';
+import { MeasureChartCard } from '@/features/measurements/MeasureChartCard';
 import {
-  changesSinceFirst,
   draftFromMeasurement,
   measureKeys,
   validateMeasurements,
   type MeasureDraft,
 } from '@/features/measurements/model';
-import { formatChange } from '@/features/profile/model';
 import { formatDay, formatNum } from '@/lib/format';
 import { toLocalDate } from '@/lib/local-date';
 import { Field } from '@/ui/form';
@@ -40,8 +39,6 @@ function Measurements({ rows }: { rows: Measurement[] }) {
   const [saved, setSaved] = useState(false);
 
   const result = validateMeasurements(draft);
-  const changes = changesSinceFirst(rows);
-  const changeKeys = measureKeys.filter((key) => changes[key] != null);
   const day = (r: Measurement) => formatDay(r.localDate, today, i18n.language);
   const values = (r: Measurement) =>
     measureKeys
@@ -109,16 +106,7 @@ function Measurements({ rows }: { rows: Measurement[] }) {
         <Button title={t('measurements.save')} onPress={submit} loading={save.isPending} />
       </Card>
 
-      {changeKeys.length > 0 ? (
-        <Card>
-          <AppText variant="caption">{t('measurements.changesTitle')}</AppText>
-          {changeKeys.map((key) => (
-            <AppText key={key} testID={`change-${key}`}>
-              {t(`measurements.change.${key}`, { change: formatChange(changes[key]!) })}
-            </AppText>
-          ))}
-        </Card>
-      ) : null}
+      <MeasureChartCard rows={rows} />
 
       <SectionTitle>{t('measurements.history')}</SectionTitle>
       {rows.length === 0 ? (
