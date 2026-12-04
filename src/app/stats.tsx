@@ -10,6 +10,8 @@ import {
   fillPeriod,
   periodRange,
   periodValues,
+  streak,
+  STREAK_WINDOW_DAYS,
   summarize,
   weightChart,
   type Period,
@@ -18,6 +20,7 @@ import {
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
+import { addDays, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
 import { useSession } from '@/stores/session';
@@ -61,6 +64,7 @@ function Stats({ profile }: { profile: Profile }) {
       ) : (
         <>
           <Average profile={profile} summary={summary} total={days.length} />
+          <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
@@ -142,6 +146,51 @@ function Average({
       <AppText variant="caption">
         {t('stats.loggedDays', { logged: summary.loggedDays, total })}
       </AppText>
+    </Card>
+  );
+}
+
+/** Days in a row with entries, now and the year's record. Hidden until there is a first entry. */
+function StreakCard({ today }: { today: LocalDate }) {
+  const { t } = useTranslation();
+  const totals = useDailyTotals(addDays(today, -STREAK_WINDOW_DAYS), today);
+  if (!totals.data || totals.data.length === 0) return null;
+  const { current, best, loggedToday } = streak(
+    totals.data.map((d) => d.localDate),
+    today,
+  );
+  const title = t('stats.streak.title');
+  const hint = t('stats.streak.hint');
+
+  return (
+    <Card>
+      <View
+        accessible
+        accessibilityLabel={t('stats.streak.label', { title, current, best, hint })}
+        style={styles.streak}
+      >
+        <AppText variant="caption">{title}</AppText>
+        <View style={styles.streakRow}>
+          <View style={styles.streakStat}>
+            <AppText variant="caption">{t('stats.streak.current')}</AppText>
+            <AppText variant="big" testID="streak-current">
+              {formatNum(current)}
+            </AppText>
+          </View>
+          <View style={styles.streakStat}>
+            <AppText variant="caption">{t('stats.streak.best')}</AppText>
+            <AppText variant="big" testID="streak-best">
+              {formatNum(best)}
+            </AppText>
+          </View>
+        </View>
+        <AppText variant="caption">{hint}</AppText>
+      </View>
+      {current === 0 ? (
+        <AppText variant="muted">{t('stats.streak.start')}</AppText>
+      ) : !loggedToday ? (
+        <AppText variant="muted">{t('stats.streak.keepGoing')}</AppText>
+      ) : null}
     </Card>
   );
 }
@@ -303,6 +352,9 @@ const styles = StyleSheet.create({
   spinner: { marginVertical: 24 },
   start: { alignSelf: 'flex-start' },
   macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  streak: { gap: 4 },
+  streakRow: { flexDirection: 'row', gap: 12 },
+  streakStat: { flex: 1 },
   days: { gap: 0, paddingVertical: 6 },
   day: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
   dayLabel: { width: 96 },

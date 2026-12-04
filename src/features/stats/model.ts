@@ -138,3 +138,40 @@ export function weightChart(
     target: showTarget ? scaleY(scale, targetKg) : null,
   };
 }
+
+/** How far back the record streak is looked for. */
+export const STREAK_WINDOW_DAYS = 365;
+
+export interface Streak {
+  /** Days in a row with entries up to today, or up to yesterday while today has none yet. */
+  current: number;
+  /** The longest run within the window. */
+  best: number;
+  loggedToday: boolean;
+}
+
+/**
+ * Days in a row with something in the diary. Today without entries does not break the
+ * streak yet: the day is not over.
+ */
+export function streak(loggedDates: LocalDate[], today: LocalDate): Streak {
+  const logged = new Set(loggedDates);
+  const loggedToday = logged.has(today);
+  let current = 0;
+  for (
+    let day = loggedToday ? today : addDays(today, -1);
+    logged.has(day);
+    day = addDays(day, -1)
+  ) {
+    current++;
+  }
+  let best = 0;
+  let run = 0;
+  let previous: LocalDate | null = null;
+  for (const day of [...logged].sort()) {
+    run = previous && daysBetween(previous, day) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = day;
+  }
+  return { current, best, loggedToday };
+}

@@ -55,6 +55,28 @@ function entry(localDate: string, kcal: number) {
 }
 
 describe('StatsScreen', () => {
+  it('shows the streak of days with entries and the record', async () => {
+    const today = toLocalDate();
+    for (const back of [1, 2, 3, 10, 11, 12, 13, 14]) await entry(addDays(today, -back), 1800);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByTestId('streak-current')).toHaveTextContent('3');
+    expect(screen.getByTestId('streak-best')).toHaveTextContent('5');
+    expect(
+      screen.getByLabelText(
+        'Записи без пропусков: сейчас 3, рекорд за год 5. ' +
+          'Дней подряд, в которые в дневнике есть хотя бы одна запись.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/Сегодня записей ещё нет/)).toBeTruthy();
+  });
+
+  it('leaves the streak out until there is a first entry', async () => {
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByText('За этот период в дневнике пока нет записей.')).toBeTruthy();
+    expect(screen.queryByText('Записи без пропусков')).toBeNull();
+  });
+
   it('shows the average of finished days against the target, and every day', async () => {
     const today = toLocalDate();
     await entry(addDays(today, -1), 1700);
