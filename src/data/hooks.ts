@@ -1,12 +1,22 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { DiaryEntry, WeightLog } from '@/db/schema';
+import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
   parseReminderSettings,
   REMINDERS_META_KEY,
   type ReminderSettings,
 } from '@/features/reminders/model';
+import {
+  addActivity,
+  deleteActivity,
+  getActivity,
+  listActivities,
+  listDailyActivity,
+  updateActivity,
+  type DayActivity,
+} from '@/repositories/activity';
 import { getMeta, setMeta } from '@/repositories/meta';
 import {
   addWater,
@@ -50,7 +60,12 @@ import {
   setFavorite,
   touchFavorite,
 } from '@/repositories/favorites';
-import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
+import {
+  getProfile,
+  saveProfile,
+  setActivityToTarget,
+  type ProfileInput,
+} from '@/repositories/profile';
 import {
   getRecipe,
   refreshRecipesUsing,
@@ -99,6 +114,9 @@ export const queryKeys = {
   favoriteFoods: (userId: string) => ['foods', userId, 'favorites'] as const,
   reminders: ['reminders'] as const,
   waterAll: (userId: string) => ['water', userId] as const,
+  activityAll: (userId: string) => ['activity', userId] as const,
+  activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
+  activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
 };
 
@@ -564,10 +582,16 @@ export function useDiaryExport() {
     }: {
       from: LocalDate | null;
       to: LocalDate;
-    }): Promise<{ entries: DiaryEntry[]; weights: WeightLog[]; water: DayWater[] }> => ({
+    }): Promise<{
+      entries: DiaryEntry[];
+      weights: WeightLog[];
+      water: DayWater[];
+      activity: DayActivity[];
+    }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
       water: await listDailyWater(db, userId, from ?? FIRST_DAY, to),
+      activity: await listDailyActivity(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -639,5 +663,68 @@ export function useRemoveLastWater() {
   return useMutation({
     mutationFn: (date: LocalDate) => removeLastWater(db, userId, date),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.waterAll(userId) }),
+  });
+}
+
+/** Activities of the day, in the order they were added. */
+export function useActivities(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.activities(userId, date),
+    queryFn: () => listActivities(db, userId, date),
+  });
+}
+
+/** One activity for the editor; null when it was deleted. */
+export function useActivity(id: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.activity(userId, id),
+    queryFn: () => getActivity(db, id),
+    enabled: id !== '',
+  });
+}
+
+/** Adds an activity (`id` empty) or saves changes to one. */
+export function useSaveActivity() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      date,
+      values,
+    }: {
+      id?: string;
+      date: LocalDate;
+      values: ActivityValues;
+    }) => {
+      if (id) await updateActivity(db, id, values);
+      else await addActivity(db, userId, date, values);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.activityAll(userId) }),
+  });
+}
+
+export function useDeleteActivity() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteActivity(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.activityAll(userId) }),
+  });
+}
+
+export function useSetActivityToTarget() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => setActivityToTarget(db, userId, on),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
   });
 }

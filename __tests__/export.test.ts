@@ -31,6 +31,7 @@ const labels: ExportLabels = {
   count: 'Число записей',
   weight: 'Вес, кг',
   water: 'Вода, мл',
+  activity: 'Активность, ккал',
   meals: { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' },
 };
 
@@ -98,12 +99,13 @@ describe('days table', () => {
     entry({ localDate: '2026-12-02', meal: 'dinner', kcal: 300, protein: 10, fat: 5, carbs: 40 }),
   ];
 
-  it('adds up each day and puts the weight and water beside it', () => {
-    const rows = dayRows(
+  it('adds up each day and puts the weight, water and activity beside it', () => {
+    const rows = dayRows({
       entries,
-      [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)],
-      [{ localDate: '2026-12-01', ml: 1500 }],
-    );
+      weights: [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)],
+      water: [{ localDate: '2026-12-01', ml: 1500 }],
+      activity: [{ localDate: '2026-12-02', kcal: 320 }],
+    });
     expect(rows).toEqual([
       {
         localDate: '2026-12-01',
@@ -114,6 +116,7 @@ describe('days table', () => {
         count: 1,
         weightKg: null,
         waterMl: 1500,
+        activityKcal: null,
       },
       {
         localDate: '2026-12-02',
@@ -124,6 +127,7 @@ describe('days table', () => {
         count: 2,
         weightKg: 72.35,
         waterMl: null,
+        activityKcal: 320,
       },
       {
         localDate: '2026-12-03',
@@ -134,18 +138,25 @@ describe('days table', () => {
         count: 0,
         weightKg: 72.1,
         waterMl: null,
+        activityKcal: null,
       },
     ]);
   });
 
   it('writes numbers with a decimal comma and leaves a day without food blank', () => {
-    const water = [{ localDate: '2026-12-04', ml: 750 }];
-    expect(lines(daysCsv(entries, [weight('2026-12-03', 72.1)], water, labels))).toEqual([
-      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл',
-      '2026-12-01;180;6;3,3;32;1;;',
-      '2026-12-02;800;30;15;100;2;;',
-      '2026-12-03;;;;;0;72,1;',
-      '2026-12-04;;;;;0;;750',
+    const data = {
+      entries,
+      weights: [weight('2026-12-03', 72.1)],
+      water: [{ localDate: '2026-12-04', ml: 750 }],
+      activity: [{ localDate: '2026-12-05', kcal: 410 }],
+    };
+    expect(lines(daysCsv(data, labels))).toEqual([
+      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал',
+      '2026-12-01;180;6;3,3;32;1;;;',
+      '2026-12-02;800;30;15;100;2;;;',
+      '2026-12-03;;;;;0;72,1;;',
+      '2026-12-04;;;;;0;;750;',
+      '2026-12-05;;;;;0;;;410',
     ]);
   });
 });

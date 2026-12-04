@@ -67,6 +67,9 @@ function Stats({ profile }: { profile: Profile }) {
             <>
               <DayBars days={days} targetKcal={profile.targetKcal} today={today} />
               <AppText variant="caption">{t('stats.daysHint')}</AppText>
+              {profile.activityToTarget ? (
+                <AppText variant="caption">{t('stats.activityNote')}</AppText>
+              ) : null}
             </>
           ) : (
             // A column of empty bars would only say "nothing" thirty times over.
