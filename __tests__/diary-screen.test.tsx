@@ -5,7 +5,7 @@ import DiaryScreen from '@/app/index';
 import type { Meal } from '@/db/schema';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import * as diaryRepository from '@/repositories/diary';
-import { addEntry } from '@/repositories/diary';
+import { addEntry, listEntriesByDate } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 
@@ -149,5 +149,32 @@ describe('DiaryScreen', () => {
       pathname: '/entry/[id]',
       params: { id: saved.id },
     });
+  });
+
+  it('offers to repeat a meal from the day before while it is empty', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 'Овсянка', 300);
+    await new Promise((r) => setTimeout(r, 5)); // distinct eating times keep a stable order
+    await entry(addDays(today, -1), 'Кофе', 40);
+    await entry(addDays(today, -1), 'Суп', 250, 'lunch');
+    await entry(today, 'Котлета', 400, 'lunch');
+    await renderWithApp(<DiaryScreen />, db);
+
+    // Breakfast is empty today: repeat is offered. Lunch already has food: it is not.
+    const repeat = await screen.findByLabelText('Повторить завтрак предыдущего дня');
+    expect(screen.getByText('Как накануне · 340 ккал')).toBeTruthy();
+    expect(screen.queryByLabelText('Повторить обед предыдущего дня')).toBeNull();
+
+    await fireEvent.press(repeat);
+    expect(await screen.findByText('Овсянка')).toBeTruthy();
+    expect(screen.queryByLabelText('Повторить завтрак предыдущего дня')).toBeNull();
+    const copied = await listEntriesByDate(db, TEST_USER, today);
+    expect(copied.filter((e) => e.meal === 'breakfast').map((e) => [e.name, e.kcal])).toEqual([
+      ['Овсянка', 300],
+      ['Кофе', 40],
+    ]);
+    // The day before is untouched.
+    expect(await listEntriesByDate(db, TEST_USER, addDays(today, -1))).toHaveLength(3);
   });
 });

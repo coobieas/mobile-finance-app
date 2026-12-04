@@ -9,7 +9,7 @@ import {
   type ColorValue,
 } from 'react-native';
 
-import { useDiary, useProfile } from '@/data/hooks';
+import { useCopyEntries, useDiary, useProfile } from '@/data/hooks';
 import { mealValues, type DiaryEntry, type Meal, type Profile } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
@@ -34,7 +34,9 @@ function Diary({ profile }: { profile: Profile }) {
   const { t } = useTranslation();
   const date = useSelectedDate();
   const diary = useDiary(date);
+  const previous = useDiary(addDays(date, -1));
   const entries = diary.data ?? [];
+  const previousEntries = previous.data ?? [];
 
   // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment.
   if (diary.isPending) {
@@ -60,6 +62,7 @@ function Diary({ profile }: { profile: Profile }) {
           meal={meal}
           date={date}
           entries={entries.filter((e) => e.meal === meal)}
+          previous={diary.isSuccess ? previousEntries.filter((e) => e.meal === meal) : []}
         />
       ))}
     </ScrollView>
@@ -218,15 +221,20 @@ function MealSection({
   meal,
   date,
   entries,
+  previous,
 }: {
   meal: Meal;
   date: LocalDate;
   entries: DiaryEntry[];
+  /** The same meal on the day before; offered for repeating while this one is empty. */
+  previous: DiaryEntry[];
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const copy = useCopyEntries();
   const kcal = sumNutrients(entries).kcal;
   const title = t(`diary.meals.${meal}`);
+  const canRepeat = entries.length === 0 && previous.length > 0;
 
   return (
     <Card style={styles.meal}>
@@ -257,13 +265,23 @@ function MealSection({
           <AppText>{t('common.kcal', { value: formatNum(e.kcal) })}</AppText>
         </Pressable>
       ))}
-      <Button
-        variant="ghost"
-        title={t('diary.add')}
-        accessibilityLabel={t('diary.addTo', { meal: title })}
-        onPress={() => router.push({ pathname: '/food/search', params: { meal, date } })}
-        style={styles.addButton}
-      />
+      <View style={styles.mealActions}>
+        <Button
+          variant="ghost"
+          title={t('diary.add')}
+          accessibilityLabel={t('diary.addTo', { meal: title })}
+          onPress={() => router.push({ pathname: '/food/search', params: { meal, date } })}
+        />
+        {canRepeat ? (
+          <Button
+            variant="ghost"
+            title={t('diary.repeat', { kcal: formatNum(sumNutrients(previous).kcal) })}
+            accessibilityLabel={t('diary.repeatLabel', { meal: title.toLowerCase() })}
+            onPress={() => copy.mutate({ entries: previous, toDate: date })}
+            loading={copy.isPending}
+          />
+        ) : null}
+      </View>
     </Card>
   );
 }
@@ -295,5 +313,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   entryText: { flex: 1, gap: 2 },
-  addButton: { alignSelf: 'flex-start', marginTop: 4 },
+  mealActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
 });

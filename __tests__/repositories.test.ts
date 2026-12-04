@@ -3,6 +3,7 @@
  */
 import {
   addEntry,
+  copyEntries,
   deleteEntry,
   getEntry,
   listEntriesByDate,
@@ -179,5 +180,48 @@ describe('weight log', () => {
     await deleteWeight(db, w.id);
     expect(await listWeights(db, 'u')).toEqual([]);
     expect(await latestWeight(db, 'u')).toBeNull();
+  });
+});
+
+describe('copyEntries', () => {
+  it('copies entries to another day, keeping time of day and order', async () => {
+    const base = {
+      userId: 'u',
+      localDate: '2026-12-02',
+      meal: 'breakfast' as const,
+      foodRef: null,
+      grams: 100,
+      protein: 1,
+      fat: 1,
+      carbs: 1,
+      method: 'manual' as const,
+    };
+    const coffee = await addEntry(db, {
+      ...base,
+      name: 'Кофе',
+      kcal: 40,
+      eatenAt: new Date(2026, 11, 2, 8, 30).toISOString(),
+    });
+    const oats = await addEntry(db, {
+      ...base,
+      name: 'Овсянка',
+      kcal: 300,
+      eatenAt: new Date(2026, 11, 2, 8, 0).toISOString(),
+    });
+
+    await copyEntries(db, [coffee, oats], '2026-12-03');
+    const copied = await listEntriesByDate(db, 'u', '2026-12-03');
+    expect(copied.map((e) => [e.name, e.eatenAt])).toEqual([
+      ['Овсянка', new Date(2026, 11, 3, 8, 0).toISOString()],
+      ['Кофе', new Date(2026, 11, 3, 8, 30).toISOString()],
+    ]);
+    expect(copied.every((e) => e.id !== coffee.id && e.id !== oats.id)).toBe(true);
+
+    await copyEntries(db, [oats], '2026-12-04', 'snack');
+    expect((await listEntriesByDate(db, 'u', '2026-12-04'))[0]).toMatchObject({
+      meal: 'snack',
+      kcal: 300,
+    });
+    expect(await listEntriesByDate(db, 'u', '2026-12-02')).toHaveLength(2);
   });
 });

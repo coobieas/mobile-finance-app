@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { DiaryEntry } from '@/db/schema';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
 import { parseFoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
 import {
   addEntry,
+  copyEntries,
   deleteEntry,
   getEntry,
   listEntriesByDate,
@@ -381,5 +383,17 @@ export function useSaveRecipe() {
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
       ]),
+  });
+}
+
+/** Repeats entries (e.g. yesterday's breakfast) on the given day. */
+export function useCopyEntries() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entries, toDate }: { entries: DiaryEntry[]; toDate: LocalDate }) =>
+      copyEntries(db, entries, toDate),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
   });
 }
