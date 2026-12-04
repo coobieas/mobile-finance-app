@@ -417,10 +417,7 @@ export function useFirstWeight() {
   });
 }
 
-/**
- * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
- * the latest one, the norm is recalculated; the new kcal target is returned in that case.
- */
+/** Weighings of the days from `from` to `to`, oldest first. */
 export function useWeightsBetween(from: LocalDate, to: LocalDate) {
   const db = useDb();
   const userId = useUserId();
@@ -430,6 +427,10 @@ export function useWeightsBetween(from: LocalDate, to: LocalDate) {
   });
 }
 
+/**
+ * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
+ * the latest one, the norm is recalculated; the new kcal target is returned in that case.
+ */
 export function useLogWeight() {
   const db = useDb();
   const userId = useUserId();
