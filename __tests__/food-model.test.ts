@@ -44,6 +44,9 @@ describe('validateFood', () => {
         protein100: 17,
         fat100: 0,
         carbs100: 0,
+        fiber100: null,
+        sugar100: null,
+        salt100: null,
       },
       portions: [],
     });

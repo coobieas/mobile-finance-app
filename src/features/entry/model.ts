@@ -1,5 +1,14 @@
 import type { DiaryEntry, EntryMethod, Meal } from '@/db/schema';
-import { forGrams, macroMismatch as mismatch, type Nutrients } from '@/domain/nutrition';
+import {
+  allExtras,
+  EXTRAS,
+  forGrams,
+  macroMismatch as mismatch,
+  roundExtra,
+  type Extra,
+  type Nutrients,
+} from '@/domain/nutrition';
+import { extraToInput, parseExtra } from '@/features/nutrients/format';
 import { numToInput, parseNumber } from '@/lib/format';
 import { nowIso } from '@/lib/id';
 import { fromLocalDate, type LocalDate } from '@/lib/local-date';
@@ -18,6 +27,10 @@ export interface EntryDraft {
   protein: string;
   fat: string;
   carbs: string;
+  /** Optional, like on the food editor: empty means unknown. */
+  fiber: string;
+  sugar: string;
+  salt: string;
 }
 
 export function emptyEntryDraft(meal: Meal): EntryDraft {
@@ -31,6 +44,9 @@ export function emptyEntryDraft(meal: Meal): EntryDraft {
     protein: '',
     fat: '',
     carbs: '',
+    fiber: '',
+    sugar: '',
+    salt: '',
   };
 }
 
@@ -45,6 +61,9 @@ export function draftFromEntry(e: DiaryEntry): EntryDraft {
     protein: numToInput(e.protein, true),
     fat: numToInput(e.fat, true),
     carbs: numToInput(e.carbs, true),
+    fiber: extraToInput('fiber', e.fiber),
+    sugar: extraToInput('sugar', e.sugar),
+    salt: extraToInput('salt', e.salt),
   };
 }
 
@@ -56,10 +75,10 @@ export type EntryErrorCode =
   | 'grams_out_of_range'
   | 'macro_out_of_range';
 
-export type EntryField = 'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs';
+export type EntryField = 'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | Extra;
 export type EntryErrors = Partial<Record<EntryField, EntryErrorCode>>;
 
-export interface EntryValues extends Nutrients {
+export interface EntryValues extends Omit<Nutrients, Extra>, Record<Extra, number | null> {
   meal: Meal;
   name: string;
   grams: number | null;
@@ -109,6 +128,15 @@ export function validateEntry(
     }
   }
 
+  const extras: Record<Extra, number | null> = { fiber: null, sugar: null, salt: null };
+  if (!draft.quick) {
+    for (const extra of EXTRAS) {
+      const parsed = parseExtra(draft[extra], MAX_MACRO[basis]);
+      if ('error' in parsed) errors[extra] = 'macro_out_of_range';
+      else extras[extra] = parsed.value;
+    }
+  }
+
   if (Object.keys(errors).length > 0 || kcal == null) return { values: null, errors };
 
   const typed = { kcal, ...macros };
@@ -120,6 +148,9 @@ export function validateEntry(
             protein100: typed.protein,
             fat100: typed.fat,
             carbs100: typed.carbs,
+            fiber100: extras.fiber,
+            sugar100: extras.sugar,
+            salt100: extras.salt,
           },
           grams,
         )
@@ -128,6 +159,9 @@ export function validateEntry(
           protein: round1(typed.protein),
           fat: round1(typed.fat),
           carbs: round1(typed.carbs),
+          fiber: extras.fiber == null ? null : roundExtra('fiber', extras.fiber),
+          sugar: extras.sugar == null ? null : roundExtra('sugar', extras.sugar),
+          salt: extras.salt == null ? null : roundExtra('salt', extras.salt),
         };
 
   return {
@@ -136,6 +170,7 @@ export function validateEntry(
       name: draft.quick ? name || quickName : name,
       grams: draft.quick ? null : grams,
       ...nutrients,
+      ...allExtras(nutrients),
       method: draft.quick ? 'quick' : 'manual',
     },
     errors: {},

@@ -115,14 +115,25 @@ export function calculateTargets(params: BodyParams): Targets {
   };
 }
 
-export interface Nutrients {
+/**
+ * Fiber, sugars and salt, g. Labels and people often leave them out, so each one is optional:
+ * null or absent means unknown, never zero.
+ */
+export const EXTRAS = ['fiber', 'sugar', 'salt'] as const;
+export type Extra = (typeof EXTRAS)[number];
+export type Extras = Partial<Record<Extra, number | null>>;
+export type Extras100 = Partial<Record<`${Extra}100`, number | null>>;
+
+export type Macro = 'kcal' | 'protein' | 'fat' | 'carbs';
+
+export interface Nutrients extends Extras {
   kcal: number;
   protein: number;
   fat: number;
   carbs: number;
 }
 
-export interface Per100 {
+export interface Per100 extends Extras100 {
   kcal100: number;
   protein100: number;
   fat100: number;
@@ -130,16 +141,83 @@ export interface Per100 {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Nutrition of `grams` of a food given per-100 g values. */
+/** Salt is printed to hundredths of a gram (0,35 г), fiber and sugars to tenths. */
+export function roundExtra(extra: Extra, n: number): number {
+  return extra === 'salt' ? round2(n) : round1(n);
+}
+
+/** All three extras, with null for the unknown ones, so a saved row never keeps a stale value. */
+export function allExtras(values: Extras): Record<Extra, number | null> {
+  return { fiber: values.fiber ?? null, sugar: values.sugar ?? null, salt: values.salt ?? null };
+}
+
+/** The extras of a food per 100 g, as stored in its row. */
+export function extras100(values: Extras): Record<`${Extra}100`, number | null> {
+  return {
+    fiber100: values.fiber ?? null,
+    sugar100: values.sugar ?? null,
+    salt100: values.salt ?? null,
+  };
+}
+
+/**
+ * All per-100 g values of a food (a row of `foods`, say), with null for unknown extras: the
+ * shape to save, so a value that became unknown is cleared rather than kept.
+ */
+export function per100Of(food: Per100): Required<Per100> {
+  return {
+    kcal100: food.kcal100,
+    protein100: food.protein100,
+    fat100: food.fat100,
+    carbs100: food.carbs100,
+    fiber100: food.fiber100 ?? null,
+    sugar100: food.sugar100 ?? null,
+    salt100: food.salt100 ?? null,
+  };
+}
+
+/** Nutrition of `grams` of a food given per-100 g values. Unknown extras stay out. */
 export function forGrams(food: Per100, grams: number): Nutrients {
   const k = grams / 100;
-  return {
+  const result: Nutrients = {
     kcal: Math.round(food.kcal100 * k),
     protein: round1(food.protein100 * k),
     fat: round1(food.fat100 * k),
     carbs: round1(food.carbs100 * k),
   };
+  for (const extra of EXTRAS) {
+    const value = food[`${extra}100`];
+    if (value != null) result[extra] = roundExtra(extra, value * k);
+  }
+  return result;
+}
+
+export interface ExtraTotal {
+  /** Sum over the items that have the value; null when none has it. */
+  value: number | null;
+  /** Some items have the value and some do not, so the sum is too low. */
+  partial: boolean;
+}
+
+/** Day totals of fiber, sugars and salt, saying where they are incomplete. */
+export function sumExtras(items: Extras[]): Record<Extra, ExtraTotal> {
+  const result = {} as Record<Extra, ExtraTotal>;
+  for (const extra of EXTRAS) {
+    const known = items.map((i) => i[extra]).filter((v): v is number => v != null);
+    result[extra] = {
+      value:
+        known.length > 0
+          ? roundExtra(
+              extra,
+              known.reduce((a, b) => a + b, 0),
+            )
+          : null,
+      partial: known.length > 0 && known.length < items.length,
+    };
+  }
+  return result;
 }
 
 export function sumNutrients(items: Nutrients[]): Nutrients {
@@ -217,20 +295,31 @@ export function computeRecipe(
     { kcal: 0, protein: 0, fat: 0, carbs: 0 },
   );
   const f = 100 / totalGrams;
+  const total: Nutrients = {
+    kcal: Math.round(exact.kcal),
+    protein: round1(exact.protein),
+    fat: round1(exact.fat),
+    carbs: round1(exact.carbs),
+  };
+  const per100: Per100 = {
+    kcal100: Math.round(exact.kcal * f),
+    protein100: round1(exact.protein * f),
+    fat100: round1(exact.fat * f),
+    carbs100: round1(exact.carbs * f),
+  };
+  // An extra is known for the dish only when every ingredient has it; a sum over some of
+  // them would quietly understate it.
+  for (const extra of EXTRAS) {
+    const values = items.map((i) => i.per100[`${extra}100`]);
+    if (values.some((v) => v == null)) continue;
+    const sum = items.reduce((acc, i, n) => acc + values[n]! * (i.grams / 100), 0);
+    total[extra] = roundExtra(extra, sum);
+    per100[`${extra}100`] = roundExtra(extra, sum * f);
+  }
   return {
     totalGrams,
-    total: {
-      kcal: Math.round(exact.kcal),
-      protein: round1(exact.protein),
-      fat: round1(exact.fat),
-      carbs: round1(exact.carbs),
-    },
-    per100: {
-      kcal100: Math.round(exact.kcal * f),
-      protein100: round1(exact.protein * f),
-      fat100: round1(exact.fat * f),
-      carbs100: round1(exact.carbs * f),
-    },
+    total,
+    per100,
     servingGrams: servings && servings > 0 ? Math.round(totalGrams / servings) : null,
   };
 }

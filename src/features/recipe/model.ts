@@ -1,5 +1,5 @@
 import type { Food } from '@/db/schema';
-import { computeRecipe, type Per100, type RecipeTotals } from '@/domain/nutrition';
+import { computeRecipe, per100Of, type Per100, type RecipeTotals } from '@/domain/nutrition';
 import { numToInput, parseNumber } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
 import type { RecipeIngredient, RecipeInput } from '@/repositories/recipes';
@@ -23,13 +23,6 @@ export interface RecipeDraft {
 export function emptyRecipeDraft(name = ''): RecipeDraft {
   return { name, items: [], yieldGrams: '', servings: '' };
 }
-
-const per100Of = (f: Food): Per100 => ({
-  kcal100: f.kcal100,
-  protein100: f.protein100,
-  fat100: f.fat100,
-  carbs100: f.carbs100,
-});
 
 export function ingredientFromFood(food: Food, grams = 100): IngredientDraft {
   const name = food.brand ? `${food.name}, ${food.brand}` : food.name;

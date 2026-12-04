@@ -5,6 +5,8 @@ import {
   type Measurement,
   type WeightLog,
 } from '@/db/schema';
+import { EXTRAS } from '@/domain/nutrition';
+import { formatExtra } from '@/features/nutrients/format';
 import { formatNum } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 
@@ -46,6 +48,9 @@ export interface ExportLabels {
   protein: string;
   fat: string;
   carbs: string;
+  fiber: string;
+  sugar: string;
+  salt: string;
   count: string;
   weight: string;
   water: string;
@@ -174,8 +179,13 @@ export function entriesCsv(entries: DiaryEntry[], l: ExportLabels): string {
     formatNum(e.protein, 1),
     formatNum(e.fat, 1),
     formatNum(e.carbs, 1),
+    // Unknown stays empty, not 0.
+    ...EXTRAS.map((extra) => (e[extra] == null ? null : formatExtra(extra, e[extra]))),
   ]);
-  return toCsv([[l.date, l.meal, l.food, l.grams, l.kcal, l.protein, l.fat, l.carbs], ...rows]);
+  return toCsv([
+    [l.date, l.meal, l.food, l.grams, l.kcal, l.protein, l.fat, l.carbs, l.fiber, l.sugar, l.salt],
+    ...rows,
+  ]);
 }
 
 /** "calorie-diary-days-2026-11-04-2026-12-03.csv"; the first logged day stands in for "all". */
