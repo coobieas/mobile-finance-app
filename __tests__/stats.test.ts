@@ -4,6 +4,7 @@
 import {
   barScale,
   fillPeriod,
+  mealShares,
   periodRange,
   streak,
   summarize,
@@ -246,5 +247,28 @@ describe('topFoods', () => {
     expect(result.items[0]?.share).toBeCloseTo(700 / 2800);
     expect(topFoods([e('Ж', 100), e('А', 100)], 1).items.map((f) => f.name)).toEqual(['А']);
     expect(topFoods([])).toEqual({ items: [], totalKcal: 0 });
+  });
+});
+
+describe('mealShares', () => {
+  it('splits the calories by meal, in the diary order', () => {
+    expect(
+      mealShares([
+        { meal: 'dinner', kcal: 600 },
+        { meal: 'breakfast', kcal: 300 },
+        { meal: 'dinner', kcal: 300 },
+        { meal: 'snack', kcal: 0 },
+      ]),
+    ).toEqual([
+      { meal: 'breakfast', kcal: 300, share: 0.25 },
+      { meal: 'lunch', kcal: 0, share: 0 },
+      { meal: 'dinner', kcal: 900, share: 0.75 },
+      { meal: 'snack', kcal: 0, share: 0 },
+    ]);
+  });
+
+  it('has nothing to say without calories', () => {
+    expect(mealShares([])).toBeNull();
+    expect(mealShares([{ meal: 'lunch', kcal: 0 }])).toBeNull();
   });
 });
