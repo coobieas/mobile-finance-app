@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import AddFoodScreen from '@/app/food/add';
@@ -102,6 +103,33 @@ describe('RecipeEditScreen', () => {
     await fireEvent.press(screen.getByLabelText('Убрать ингредиент'));
     await fireEvent.press(screen.getByText('Сохранить рецепт'));
     expect(screen.getByText('Добавьте хотя бы один ингредиент.')).toBeTruthy();
+  });
+});
+
+describe('RecipeEditScreen deleting', () => {
+  it('deletes a recipe after asking, and the diary keeps its entries', async () => {
+    const a = await createFood(db, TEST_USER, buckwheat);
+    const id = await saveRecipe(db, TEST_USER, {
+      name: 'Каша',
+      items: [{ foodRef: `food:${a.id}`, grams: 200 }],
+      per100: { kcal100: 343, protein100: 13.3, fat100: 3.4, carbs100: 62.1 },
+      yieldGrams: null,
+      servings: null,
+      portions: [],
+    });
+    const alert = jest.spyOn(Alert, 'alert');
+    params.mockReturnValue({ id });
+    await renderWithApp(<RecipeEditScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Удалить'));
+    const [title, message, buttons] = alert.mock.calls[0];
+    expect(title).toBe('Удалить рецепт?');
+    expect(message).toMatch(/«Каша» пропадёт из поиска/);
+    await act(async () => buttons!.find((b) => b.style === 'destructive')!.onPress!());
+
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    expect(await getRecipe(db, id)).toBeNull();
+    alert.mockRestore();
   });
 });
 

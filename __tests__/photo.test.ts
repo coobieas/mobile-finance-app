@@ -11,6 +11,8 @@ import {
 import {
   createDemoPhotoClient,
   createPhotoClient,
+  defaultPhotoClient,
+  PHOTO_ENDPOINT,
   PhotoRequestError,
   type PhotoError,
 } from '@/services/photo/client';
@@ -96,6 +98,17 @@ describe('createPhotoClient', () => {
     expect(await kindOf(client.estimate(IMAGE))).toBe('rate_limited');
     now = 60_000;
     await expect(client.estimate(IMAGE)).resolves.toBeTruthy();
+  });
+
+  it('treats an unreadable answer as a server failure', async () => {
+    const fetch = jest.fn(async () => new Response('<html>oops</html>', { status: 200 }));
+    const client = createPhotoClient({ endpoint: 'https://example.test/estimate', fetch });
+    expect(await kindOf(client.estimate(IMAGE))).toBe('server');
+  });
+
+  it('uses the demo only in development builds without a server', () => {
+    expect(PHOTO_ENDPOINT).toBe('');
+    expect(defaultPhotoClient().demo).toBe(__DEV__);
   });
 
   it('has a demo stand-in that says it is one', async () => {

@@ -28,6 +28,36 @@ function birthDateFor(age: number) {
   return `${d}.${m}.${Number(y) - age}`;
 }
 
+/** Fills the four steps and opens the result. */
+async function reachResult(a: {
+  sex: string;
+  age: number;
+  height: string;
+  weight: string;
+  activity: string;
+  goal: string;
+}) {
+  await fireEvent.press(await screen.findByLabelText(a.sex));
+  await fireEvent.changeText(screen.getByLabelText('Дата рождения'), birthDateFor(a.age));
+  await fireEvent.press(screen.getByText('Далее'));
+  await fireEvent.changeText(screen.getByLabelText('Рост, см'), a.height);
+  await fireEvent.changeText(screen.getByLabelText('Вес, кг'), a.weight);
+  await fireEvent.press(screen.getByText('Далее'));
+  await fireEvent.press(screen.getByLabelText(a.activity));
+  await fireEvent.press(screen.getByText('Далее'));
+  await fireEvent.press(screen.getByLabelText(a.goal));
+  await fireEvent.press(screen.getByText('Рассчитать норму'));
+}
+
+const average = {
+  sex: 'Мужской',
+  age: 30,
+  height: '180',
+  weight: '80',
+  activity: 'Средняя',
+  goal: 'Поддерживать вес',
+};
+
 describe('OnboardingScreen', () => {
   it('walks through four steps, shows the norm and saves the profile', async () => {
     await renderWithApp(<OnboardingScreen />, db);
@@ -112,5 +142,66 @@ describe('OnboardingScreen', () => {
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(await getProfile(db, TEST_USER)).toMatchObject({ targetKcal: 1700, macrosCustom: true });
     expect(await latestWeight(db, TEST_USER)).toMatchObject({ weightKg: 60.5 });
+  });
+
+  it('goes back a step and keeps the answers', async () => {
+    await renderWithApp(<OnboardingScreen />, db);
+    await fireEvent.press(await screen.findByLabelText('Женский'));
+    await fireEvent.changeText(screen.getByLabelText('Дата рождения'), birthDateFor(40));
+    await fireEvent.press(screen.getByText('Далее'));
+    expect(screen.getByText('Шаг 2 из 4')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Назад'));
+    expect(screen.getByText('Шаг 1 из 4')).toBeTruthy();
+    expect(screen.getByLabelText('Дата рождения').props.value).toBe(birthDateFor(40));
+    expect(screen.getByLabelText('Женский').props.accessibilityState).toMatchObject({
+      checked: true,
+    });
+  });
+
+  it('lets the person set the norm by hand and return to the calculation', async () => {
+    await renderWithApp(<OnboardingScreen />, db);
+    await reachResult(average);
+
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '2500');
+    expect(screen.getByText('Вы задали норму вручную.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Вернуть расчётные значения'));
+    expect(screen.getByLabelText('Калории, ккал').props.value).toBe('2760');
+    expect(screen.queryByText('Вы задали норму вручную.')).toBeNull();
+
+    await fireEvent.changeText(screen.getByLabelText('Белки, г'), '150');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+    expect(await getProfile(db, TEST_USER)).toMatchObject({
+      targetKcal: 2760,
+      proteinG: 150,
+      macrosCustom: true,
+    });
+  });
+
+  it('refuses an impossible norm', async () => {
+    await renderWithApp(<OnboardingScreen />, db);
+    await reachResult(average);
+
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '300');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    expect(screen.getByText(/калории от 500 до 10 000/)).toBeTruthy();
+    expect(await getProfile(db, TEST_USER)).toBeNull();
+  });
+
+  it('raises a very low norm to the safe minimum and says so', async () => {
+    await renderWithApp(<OnboardingScreen />, db);
+    // Mifflin–St Jeor: 10·45 + 6.25·150 − 5·60 − 161 = 926.5; × 1.2 = 1112, minus 17% for weight loss.
+    await reachResult({
+      sex: 'Женский',
+      age: 60,
+      height: '150',
+      weight: '45',
+      activity: 'Минимальная',
+      goal: 'Снизить вес',
+    });
+
+    expect(screen.getByLabelText('Калории, ккал').props.value).toBe('1200');
+    expect(screen.getByText(/поднята до безопасного минимума 1200 ккал/)).toBeTruthy();
   });
 });

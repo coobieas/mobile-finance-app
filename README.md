@@ -29,13 +29,14 @@ npx eas-cli@latest build --profile development --platform android
 
 ## Команды
 
-| Команда               | Что делает                                        |
-| --------------------- | ------------------------------------------------- |
-| `npm test`            | юнит-тесты                                        |
-| `npm run typecheck`   | проверка типов                                    |
-| `npm run lint`        | ESLint                                            |
-| `npm run format`      | Prettier                                          |
-| `npm run db:generate` | новая миграция после изменения `src/db/schema.ts` |
+| Команда                 | Что делает                                        |
+| ----------------------- | ------------------------------------------------- |
+| `npm test`              | юнит-тесты                                        |
+| `npm run test:coverage` | тесты с отчётом о покрытии (`coverage/`)          |
+| `npm run typecheck`     | проверка типов                                    |
+| `npm run lint`          | ESLint                                            |
+| `npm run format`        | Prettier                                          |
+| `npm run db:generate`   | новая миграция после изменения `src/db/schema.ts` |
 
 ## Распознавание по фото
 
