@@ -43,13 +43,17 @@ export function MacroProgress({
   color: ColorValue;
 }) {
   const { t } = useTranslation();
+  const amounts = { eaten: formatNum(eaten), target: formatNum(target) };
   return (
-    <View style={styles.macro}>
+    // Read as one sentence ("Белки: 95 из 120 г") instead of three separate pieces.
+    <View
+      accessible
+      accessibilityLabel={t('diary.macroLabel', { label, ...amounts })}
+      style={styles.macro}
+    >
       <AppText variant="caption">{label}</AppText>
       <ProgressBar value={eaten} max={target} color={color} height={6} />
-      <AppText variant="caption">
-        {t('diary.macroProgress', { eaten: formatNum(eaten), target: formatNum(target) })}
-      </AppText>
+      <AppText variant="caption">{t('diary.macroProgress', amounts)}</AppText>
     </View>
   );
 }

@@ -4,10 +4,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from './primitives';
 import { useColors } from './theme';
 
+/**
+ * Small capitals heading for a group. The text stays in normal case so screen readers say
+ * the words instead of spelling them as an abbreviation.
+ */
 export function SectionTitle({ children }: { children: string }) {
   return (
-    <AppText variant="caption" style={styles.section}>
-      {children.toUpperCase()}
+    <AppText variant="caption" accessibilityRole="header" style={styles.section}>
+      {children}
     </AppText>
   );
 }
@@ -43,7 +47,7 @@ export function ListRow({ title, subtitle, right, onPress, first }: ListRowProps
 }
 
 const styles = StyleSheet.create({
-  section: { marginTop: 8, marginLeft: 4, letterSpacing: 0.5 },
+  section: { marginTop: 8, marginLeft: 4, letterSpacing: 0.5, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   text: { flex: 1, gap: 2 },
 });

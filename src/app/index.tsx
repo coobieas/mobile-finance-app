@@ -184,8 +184,13 @@ function Stat({
   color?: ColorValue;
   testID?: string;
 }) {
+  const { t } = useTranslation();
   return (
-    <View style={styles.stat}>
+    <View
+      accessible
+      accessibilityLabel={t('diary.statLabel', { label, value })}
+      style={styles.stat}
+    >
       <AppText variant="caption">{label}</AppText>
       <AppText variant="big" style={color ? { color } : undefined} testID={testID}>
         {value}

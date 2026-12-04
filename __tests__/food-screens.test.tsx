@@ -139,7 +139,7 @@ describe('FoodSearchScreen', () => {
     params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
     await renderWithApp(<FoodSearchScreen />, db);
 
-    expect(await screen.findByText('ИЗБРАННОЕ')).toBeTruthy();
+    expect(await screen.findByText('Избранное')).toBeTruthy();
     // Shown once, under the favorites, not again under own foods.
     expect(screen.getAllByText('Рис')).toHaveLength(1);
     expect(screen.getByText('Гречка')).toBeTruthy();
@@ -150,7 +150,7 @@ describe('FoodSearchScreen', () => {
     });
 
     await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'ри');
-    await waitFor(() => expect(screen.queryByText('ИЗБРАННОЕ')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Избранное')).toBeNull());
     expect(screen.getAllByText('Рис')).toHaveLength(1);
   });
 

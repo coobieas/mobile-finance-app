@@ -125,7 +125,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ghost: { minHeight: 40, paddingHorizontal: 8 },
+  // 44 pt is the smallest comfortable touch target (Apple HIG; Material asks for 48 dp).
+  ghost: { minHeight: 44, paddingHorizontal: 8 },
   buttonText: { fontSize: 16, fontWeight: '600' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   centerText: { textAlign: 'center' },

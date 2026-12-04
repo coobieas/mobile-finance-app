@@ -14,7 +14,7 @@ import '@/i18n';
 import { getOrCreateLocalUserId } from '@/repositories/meta';
 import { useSession } from '@/stores/session';
 import { Button } from '@/ui/primitives';
-import { darkTheme, lightTheme } from '@/ui/theme';
+import { colorsFor, darkTheme, lightTheme } from '@/ui/theme';
 
 /** All data is local, so queries never wait for the network and never go stale by themselves. */
 function createQueryClient() {
@@ -41,15 +41,18 @@ export default function RootLayout() {
 
   const failure = error ?? bootError;
   if (failure || !success || !userId) {
-    const color = dark ? '#FFFFFF' : '#000000';
+    // Shown before the theme provider exists, so the colors come from the themes directly.
+    const c = colorsFor(dark);
     return (
-      <View style={[styles.center, { backgroundColor: dark ? '#000000' : '#FFFFFF' }]}>
+      <View style={[styles.center, { backgroundColor: c.background }]}>
         {failure ? (
-          <Text style={styles.error}>{t('db.error', { message: failure.message })}</Text>
+          <Text style={[styles.error, { color: c.danger }]}>
+            {t('db.error', { message: failure.message })}
+          </Text>
         ) : (
           <>
             <ActivityIndicator />
-            <Text style={{ color }}>{t('db.migrating')}</Text>
+            <Text style={{ color: c.text }}>{t('db.migrating')}</Text>
           </>
         )}
       </View>
@@ -108,5 +111,5 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  error: { color: '#c62828', textAlign: 'center' },
+  error: { textAlign: 'center' },
 });
