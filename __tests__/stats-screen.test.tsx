@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import StatsScreen from '@/app/stats';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
-import { saveProfile } from '@/repositories/profile';
+import { saveProfile, setActivityToTarget } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import { setWeightForDay } from '@/repositories/weight';
 import { useSession } from '@/stores/session';
@@ -69,6 +69,16 @@ describe('StatsScreen', () => {
     expect(screen.getByLabelText('Сегодня: 400 ккал')).toBeTruthy();
     expect(screen.getByLabelText('Вчера: 1700 ккал')).toBeTruthy();
     expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(4);
+    expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
+  });
+
+  it('says that burned calories are not added here when the diary adds them', async () => {
+    await entry(addDays(toLocalDate(), -1), 1700);
+    await setActivityToTarget(db, TEST_USER, true);
+    await renderWithApp(<StatsScreen />, db);
+    expect(
+      await screen.findByText('Сожжённые на тренировках калории здесь к норме не прибавляются.'),
+    ).toBeTruthy();
   });
 
   it('switches to 30 days', async () => {

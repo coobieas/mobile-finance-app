@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import {
+  useActivities,
   useAddWater,
   useCopyEntries,
   useDiary,
@@ -17,8 +18,15 @@ import {
   useRemoveLastWater,
   useWater,
 } from '@/data/hooks';
-import { mealValues, type DiaryEntry, type Meal, type Profile } from '@/db/schema';
+import {
+  mealValues,
+  type ActivityLog,
+  type DiaryEntry,
+  type Meal,
+  type Profile,
+} from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
+import { burnedKcal, dayTarget } from '@/features/activity/model';
 import { GLASS_ML, waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
@@ -43,11 +51,13 @@ function Diary({ profile }: { profile: Profile }) {
   const date = useSelectedDate();
   const diary = useDiary(date);
   const previous = useDiary(addDays(date, -1));
+  const activities = useActivities(date);
   const entries = diary.data ?? [];
   const previousEntries = previous.data ?? [];
 
-  // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment.
-  if (diary.isPending) {
+  // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment;
+  // the same goes for the norm while burned calories that raise it are loading.
+  if (diary.isPending || activities.isPending) {
     return (
       <ScrollView
         contentContainerStyle={styles.container}
@@ -62,7 +72,7 @@ function Diary({ profile }: { profile: Profile }) {
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
       <DayHeader date={date} />
-      <Summary profile={profile} entries={entries} />
+      <Summary profile={profile} entries={entries} burned={burnedKcal(activities.data ?? [])} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
       {mealValues.map((meal) => (
         <MealSection
@@ -73,8 +83,84 @@ function Diary({ profile }: { profile: Profile }) {
           previous={diary.isSuccess ? previousEntries.filter((e) => e.meal === meal) : []}
         />
       ))}
+      <ActivityCard
+        date={date}
+        activities={activities.data ?? []}
+        addedToTarget={profile.activityToTarget}
+      />
       <WaterCard date={date} />
     </ScrollView>
+  );
+}
+
+/** Workouts of the day with the calories they burned; each opens for editing. */
+function ActivityCard({
+  date,
+  activities,
+  addedToTarget,
+}: {
+  date: LocalDate;
+  activities: ActivityLog[];
+  addedToTarget: boolean;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const burned = burnedKcal(activities);
+  const kcal = (value: number) => t('common.kcal', { value: formatNum(value) });
+
+  return (
+    <Card style={styles.meal}>
+      <View
+        style={styles.mealHeader}
+        accessible={activities.length > 0}
+        accessibilityLabel={
+          activities.length > 0 ? t('activity.totalLabel', { kcal: formatNum(burned) }) : undefined
+        }
+      >
+        <AppText variant="heading">{t('activity.title')}</AppText>
+        {activities.length > 0 ? <AppText variant="muted">{kcal(burned)}</AppText> : null}
+      </View>
+      {activities.length === 0 ? <AppText variant="caption">{t('activity.hint')}</AppText> : null}
+      {activities.map((a) => (
+        <Pressable
+          key={a.id}
+          accessibilityRole="button"
+          accessibilityLabel={
+            a.minutes != null
+              ? t('activity.rowLabelMinutes', {
+                  name: a.name,
+                  minutes: a.minutes,
+                  kcal: formatNum(a.kcal),
+                })
+              : t('activity.rowLabel', { name: a.name, kcal: formatNum(a.kcal) })
+          }
+          onPress={() => router.push({ pathname: '/activity', params: { id: a.id } })}
+          style={({ pressed }) => [
+            styles.entry,
+            { borderTopColor: c.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <View style={styles.entryText}>
+            <AppText numberOfLines={2}>{a.name}</AppText>
+            {a.minutes != null ? (
+              <AppText variant="caption">{t('activity.minutes', { value: a.minutes })}</AppText>
+            ) : null}
+          </View>
+          <AppText>{kcal(a.kcal)}</AppText>
+        </Pressable>
+      ))}
+      {activities.length > 0 && !addedToTarget ? (
+        <AppText variant="caption">{t('activity.notInTarget')}</AppText>
+      ) : null}
+      <View style={styles.mealActions}>
+        <Button
+          variant="ghost"
+          title={t('activity.add')}
+          accessibilityLabel={t('activity.addLabel')}
+          onPress={() => router.push({ pathname: '/activity', params: { date } })}
+        />
+      </View>
+    </Card>
   );
 }
 
@@ -179,11 +265,21 @@ function ArrowButton({
   );
 }
 
-function Summary({ profile, entries }: { profile: Profile; entries: DiaryEntry[] }) {
+function Summary({
+  profile,
+  entries,
+  burned,
+}: {
+  profile: Profile;
+  entries: DiaryEntry[];
+  /** Calories burned in the day's activities. */
+  burned: number;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const total = sumNutrients(entries);
-  const left = profile.targetKcal - total.kcal;
+  const target = dayTarget(profile, burned);
+  const left = target - total.kcal;
   const over = left < 0;
 
   return (
@@ -196,9 +292,17 @@ function Summary({ profile, entries }: { profile: Profile; entries: DiaryEntry[]
           color={over ? c.warning : c.primary}
           testID="left-kcal"
         />
-        <Stat label={t('diary.target')} value={formatNum(profile.targetKcal)} />
+        <Stat label={t('diary.target')} value={formatNum(target)} testID="target-kcal" />
       </View>
-      <ProgressBar value={total.kcal} max={profile.targetKcal} height={10} />
+      <ProgressBar value={total.kcal} max={target} height={10} />
+      {target !== profile.targetKcal ? (
+        <AppText variant="caption">
+          {t('activity.targetWith', {
+            target: formatNum(profile.targetKcal),
+            burned: formatNum(burned),
+          })}
+        </AppText>
+      ) : null}
       <View style={styles.macros}>
         <MacroProgress
           label={t('diary.macros.protein')}

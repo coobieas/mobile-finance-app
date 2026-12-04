@@ -43,6 +43,11 @@ export const profiles = sqliteTable('profiles', {
   macrosCustom: integer('macros_custom', { mode: 'boolean' }).notNull().default(false),
   /** Weight the person aims for, kg; null when none is set or the goal is to maintain. */
   targetWeightKg: real('target_weight_kg'),
+  /**
+   * true: calories burned in logged activities are added to the day's norm. Off by default,
+   * because the activity level of the norm already counts the usual workouts.
+   */
+  activityToTarget: integer('activity_to_target', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const weightLogs = sqliteTable(
@@ -157,6 +162,21 @@ export const waterLogs = sqliteTable(
   (t) => [index('water_logs_user_date_idx').on(t.userId, t.localDate)],
 );
 
+/** A workout or other activity of a day, with the calories it burned (from a watch or by hand). */
+export const activityLogs = sqliteTable(
+  'activity_logs',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone. */
+    localDate: text('local_date').notNull(),
+    name: text('name').notNull(),
+    kcal: integer('kcal').notNull(),
+    minutes: integer('minutes'),
+  },
+  (t) => [index('activity_logs_user_date_idx').on(t.userId, t.localDate)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -165,6 +185,7 @@ export type RecipeItem = typeof recipeItems.$inferSelect;
 export type DiaryEntry = typeof diaryEntries.$inferSelect;
 export type Favorite = typeof favorites.$inferSelect;
 export type WaterLog = typeof waterLogs.$inferSelect;
+export type ActivityLog = typeof activityLogs.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

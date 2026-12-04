@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import {
   useDeleteWeight,
   useFirstWeight,
   useLogWeight,
   useProfile,
+  useSetActivityToTarget,
   useWeights,
 } from '@/data/hooks';
 import type { Profile, WeightLog } from '@/db/schema';
@@ -50,6 +51,7 @@ function ProfileView({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const log = useLogWeight();
+  const activityToTarget = useSetActivityToTarget();
   const remove = useDeleteWeight();
   const today = toLocalDate();
   const latest = weights[0] ?? null;
@@ -118,6 +120,23 @@ function ProfileView({
           title={t('profile.editData')}
           onPress={() => router.push('/onboarding')}
           style={styles.start}
+        />
+      </Card>
+
+      <Card style={styles.switchRow}>
+        <View style={styles.flex}>
+          <AppText>{t('activity.toTarget')}</AppText>
+          <AppText variant="caption">{t('activity.toTargetHint')}</AppText>
+          {activityToTarget.isError ? (
+            <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+          ) : null}
+        </View>
+        <Switch
+          accessibilityLabel={t('activity.toTarget')}
+          accessibilityHint={t('activity.toTargetHint')}
+          value={activityToTarget.isPending ? activityToTarget.variables : profile.activityToTarget}
+          onValueChange={(on) => activityToTarget.mutate(on)}
+          trackColor={{ true: c.primary }}
         />
       </Card>
 
@@ -224,5 +243,6 @@ const styles = StyleSheet.create({
   list: { paddingVertical: 4, gap: 0 },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   flex: { flex: 1 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   change: { minWidth: 64, textAlign: 'right' },
 });

@@ -5,11 +5,11 @@ import { newId, nowIso } from '@/lib/id';
 
 import type { Db } from './types';
 
-/** A profile to save; a missing target weight keeps the stored one. */
+/** A profile to save; a missing target weight or activity setting keeps the stored one. */
 export type ProfileInput = Omit<
   Profile,
-  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'targetWeightKg'
-> & { targetWeightKg?: number | null };
+  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'targetWeightKg' | 'activityToTarget'
+> & { targetWeightKg?: number | null; activityToTarget?: boolean };
 
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const row = await db
@@ -39,4 +39,17 @@ export async function saveProfile(
   const saved = await getProfile(db, input.userId);
   if (!saved) throw new Error('Profile was not saved');
   return saved;
+}
+
+/** Whether calories burned in activities are added to the day's norm. */
+export async function setActivityToTarget(
+  db: Db,
+  userId: string,
+  on: boolean,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(profiles)
+    .set({ activityToTarget: on, updatedAt: nowIso(now) })
+    .where(eq(profiles.userId, userId));
 }

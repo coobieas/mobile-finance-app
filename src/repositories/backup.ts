@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 
 import {
+  activityLogs,
   diaryEntries,
   favorites,
   foodPortions,
@@ -47,6 +48,7 @@ export async function exportBackup(
     diaryEntries: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, userId)).all(),
     favorites: await db.select().from(favorites).where(eq(favorites.userId, userId)).all(),
     waterLogs: await db.select().from(waterLogs).where(eq(waterLogs.userId, userId)).all(),
+    activityLogs: await db.select().from(activityLogs).where(eq(activityLogs.userId, userId)).all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -195,6 +197,11 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
     for (const row of data.waterLogs) {
       if (upsertById(tx, waterLogs, { ...row, userId })) summary.water++;
     }
+
+    // Activities are separate rows too, edited as a whole: the newer copy wins.
+    for (const row of data.activityLogs) {
+      if (upsertById(tx, activityLogs, { ...row, userId })) summary.activity++;
+    }
   });
   return summary;
 }
@@ -205,7 +212,8 @@ type IdTable =
   | typeof diaryEntries
   | typeof weightLogs
   | typeof favorites
-  | typeof waterLogs;
+  | typeof waterLogs
+  | typeof activityLogs;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {

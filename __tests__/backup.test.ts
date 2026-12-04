@@ -3,6 +3,7 @@
  */
 import { diaryEntries, favorites, foods, weightLogs } from '@/db/schema';
 import { BACKUP_FORMAT, backupFileName, parseBackup, type Backup } from '@/features/backup/model';
+import { addActivity, listActivities } from '@/repositories/activity';
 import { exportBackup, restoreBackup } from '@/repositories/backup';
 import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
@@ -14,7 +15,12 @@ import {
   searchUserFoods,
   updateFood,
 } from '@/repositories/foods';
-import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
+import {
+  getProfile,
+  saveProfile,
+  setActivityToTarget,
+  type ProfileInput,
+} from '@/repositories/profile';
 import { getRecipe, saveRecipe } from '@/repositories/recipes';
 import type { Db } from '@/repositories/types';
 import { addWater, waterForDay } from '@/repositories/water';
@@ -105,6 +111,9 @@ describe('backup and restore', () => {
     await setFavorite(oldPhone, OLD_PHONE, `food:${milk.id}`, true, at(4));
     await addWater(oldPhone, OLD_PHONE, '2026-12-03', 250, at(5));
     await addWater(oldPhone, OLD_PHONE, '2026-12-03', 500, at(6));
+    const run = { name: 'Бег', kcal: 320, minutes: 35 };
+    await addActivity(oldPhone, OLD_PHONE, '2026-12-03', run, at(7));
+    await setActivityToTarget(oldPhone, OLD_PHONE, true, at(8));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
@@ -114,10 +123,17 @@ describe('backup and restore', () => {
       weights: 1,
       favorites: 1,
       water: 2,
+      activity: 1,
       profile: true,
     });
     expect(await waterForDay(newPhone, NEW_PHONE, '2026-12-03')).toBe(750);
-    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1610 });
+    expect(await listActivities(newPhone, NEW_PHONE, '2026-12-03')).toEqual([
+      expect.objectContaining({ ...run, userId: NEW_PHONE }),
+    ]);
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({
+      targetKcal: 1610,
+      activityToTarget: true,
+    });
     expect((await listWeights(newPhone, NEW_PHONE)).map((w) => w.weightKg)).toEqual([64.5]);
     expect(await listEntriesByDate(newPhone, NEW_PHONE, '2026-12-03')).toEqual([
       expect.objectContaining({ name: 'Гречка', foodRef: `food:${buckwheat.id}` }),
@@ -146,6 +162,7 @@ describe('backup and restore', () => {
       weights: 0,
       favorites: 0,
       water: 0,
+      activity: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);
