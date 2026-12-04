@@ -63,6 +63,16 @@ export function formatDay(date: LocalDate, today: LocalDate, locale: string): st
   return `${day}, ${weekday}`;
 }
 
+/** "20 марта", with the year when it is not this year's: a day further away than a week. */
+export function formatDayMonth(date: LocalDate, today: LocalDate, locale: string): string {
+  const sameYear = date.slice(0, 4) === today.slice(0, 4);
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(fromLocalDate(date));
+}
+
 /** "3 дек., ср": a compact day label for lists of many days. */
 export function formatShortDay(date: LocalDate, locale: string): string {
   const d = fromLocalDate(date);

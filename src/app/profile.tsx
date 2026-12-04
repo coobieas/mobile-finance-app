@@ -20,6 +20,7 @@ import {
   withChanges,
 } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
+import { WeightTrendText } from '@/features/profile/WeightTrendText';
 import { formatDay, formatNum, numToInput, parseNumber } from '@/lib/format';
 import { toLocalDate } from '@/lib/local-date';
 import { Field } from '@/ui/form';
@@ -153,6 +154,7 @@ function ProfileView({
               </AppText>
             ) : null}
             {goal ? <WeightGoalText goal={goal} /> : null}
+            <WeightTrendText weights={weights} goal={goal} direction={profile.goal} today={today} />
           </>
         ) : (
           <AppText variant="muted">{t('profile.noWeight')}</AppText>
