@@ -2,6 +2,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import type { DiaryEntry } from '@/db/schema';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
+import {
+  parseReminderSettings,
+  REMINDERS_META_KEY,
+  type ReminderSettings,
+} from '@/features/reminders/model';
+import { getMeta, setMeta } from '@/repositories/meta';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
 import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
@@ -83,6 +89,7 @@ export const queryKeys = {
   favorite: (userId: string, ref: string) => ['favorites', userId, ref] as const,
   /** Under the foods key, so editing or deleting a food refreshes the list. */
   favoriteFoods: (userId: string) => ['foods', userId, 'favorites'] as const,
+  reminders: ['reminders'] as const,
 };
 
 export function useProfile() {
@@ -552,5 +559,23 @@ export function useRestoreBackup() {
     },
     // Any screen may show restored data.
     onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
+export function useReminderSettings() {
+  const db = useDb();
+  return useQuery({
+    queryKey: queryKeys.reminders,
+    queryFn: async () => parseReminderSettings(await getMeta(db, REMINDERS_META_KEY)),
+  });
+}
+
+export function useSaveReminderSettings() {
+  const db = useDb();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: ReminderSettings) =>
+      setMeta(db, REMINDERS_META_KEY, JSON.stringify(settings)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.reminders }),
   });
 }

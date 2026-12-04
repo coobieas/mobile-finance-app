@@ -8,6 +8,9 @@ import { useSession } from '@/stores/session';
 import { createTestDb } from '../test-utils/test-db';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-notifications', () =>
+  require('../test-utils/notifications-mock').notificationsMock(),
+);
 // The real database file and navigator need a device; the start-up logic around them does not.
 jest.mock('@/db/client', () => ({ db: null }));
 jest.mock('drizzle-orm/expo-sqlite/migrator', () => ({ useMigrations: jest.fn() }));

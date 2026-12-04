@@ -1,0 +1,255 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Linking } from 'react-native';
+
+import ProfileScreen from '@/app/profile';
+import RemindersScreen from '@/app/reminders';
+import { DEFAULT_REMINDERS, REMINDERS_META_KEY } from '@/features/reminders/model';
+import { ReminderSync } from '@/features/reminders/ReminderSync';
+import { addEntry } from '@/repositories/diary';
+import { getMeta, setMeta } from '@/repositories/meta';
+import { saveProfile } from '@/repositories/profile';
+import type { Db } from '@/repositories/types';
+
+import {
+  notifications,
+  resetNotifications,
+  setLastResponse,
+  setNotificationPermission,
+  tapResponse,
+} from '../test-utils/notifications-mock';
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+jest.mock('expo-notifications', () =>
+  require('../test-utils/notifications-mock').notificationsMock(),
+);
+
+let db: Db;
+const stored = async () => JSON.parse((await getMeta(db, REMINDERS_META_KEY)) ?? 'null');
+const saveSettings = (enabled: boolean) =>
+  setMeta(db, REMINDERS_META_KEY, JSON.stringify({ ...DEFAULT_REMINDERS, enabled }));
+const master = () => screen.getByRole('switch', { name: 'Напоминать о еде' });
+
+beforeEach(async () => {
+  db = await createTestDb();
+  resetRouterMock();
+  resetNotifications();
+});
+
+describe('RemindersScreen', () => {
+  it('is off at first and shows meal times once switched on', async () => {
+    await renderWithApp(<RemindersScreen />, db);
+    expect(await screen.findByRole('switch', { name: 'Напоминать о еде' })).toHaveProp(
+      'value',
+      false,
+    );
+    expect(screen.queryByLabelText('Время напоминания: Обед')).toBeNull();
+
+    await fireEvent(master(), 'valueChange', true);
+    expect(screen.getByLabelText('Время напоминания: Завтрак')).toHaveProp('value', '09:00');
+    expect(screen.getByLabelText('Время напоминания: Обед')).toHaveProp('value', '13:30');
+    expect(screen.getByRole('switch', { name: 'Напоминать: Перекус' })).toHaveProp('value', false);
+    expect(screen.queryByLabelText('Время напоминания: Перекус')).toBeNull();
+  });
+
+  it('asks for notifications and saves the times', async () => {
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: true, canAskAgain: true },
+    );
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать о еде' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время напоминания: Обед'), '1245');
+    expect(screen.getByLabelText('Время напоминания: Обед')).toHaveProp('value', '12:45');
+    await fireEvent(
+      screen.getByRole('switch', { name: 'Напоминать: Перекус' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время напоминания: Перекус'), '17');
+
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(notifications.permission.granted).toBe(true);
+    expect(await stored()).toEqual({
+      enabled: true,
+      meals: {
+        breakfast: { on: true, time: '09:00' },
+        lunch: { on: true, time: '12:45' },
+        dinner: { on: true, time: '19:00' },
+        snack: { on: true, time: '17:00' },
+      },
+    });
+  });
+
+  it('points out a time it cannot read and saves nothing', async () => {
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать о еде' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время напоминания: Ужин'), '2590');
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    expect(await screen.findByText('Укажите время, например 09:00.')).toBeTruthy();
+    expect(await stored()).toBeNull();
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('does not turn reminders on without permission', async () => {
+    setNotificationPermission({ granted: false, canAskAgain: true });
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать о еде' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    expect(
+      await screen.findByText('Без разрешения на уведомления напоминания не придут.'),
+    ).toBeTruthy();
+    expect(await stored()).toBeNull();
+  });
+
+  it('sends the person to the phone settings when notifications are blocked', async () => {
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    setNotificationPermission({ granted: false, canAskAgain: false });
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать о еде' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await fireEvent.press(await screen.findByText('Открыть настройки'));
+    expect(openSettings).toHaveBeenCalled();
+    openSettings.mockRestore();
+  });
+
+  it('turns reminders off without asking anything', async () => {
+    await saveSettings(true);
+    setNotificationPermission({ granted: false, canAskAgain: false });
+    await renderWithApp(<RemindersScreen />, db);
+
+    // Reminders that the phone no longer allows say so when the screen opens.
+    expect(await screen.findByText(/выключены в настройках телефона/)).toBeTruthy();
+
+    await fireEvent(master(), 'valueChange', false);
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await stored()).toMatchObject({ enabled: false });
+  });
+
+  it('is linked from the profile', async () => {
+    await saveProfile(db, {
+      userId: TEST_USER,
+      sex: 'female',
+      birthDate: '1995-04-10',
+      heightCm: 165,
+      activityLevel: 'light',
+      goal: 'lose',
+      targetKcal: 1610,
+      proteinG: 120,
+      fatG: 50,
+      carbsG: 170,
+      macrosCustom: false,
+    });
+    await renderWithApp(<ProfileScreen />, db);
+    await fireEvent.press(await screen.findByText('Напоминания'));
+    expect(router.push).toHaveBeenCalledWith('/reminders');
+  });
+});
+
+describe('ReminderSync', () => {
+  beforeEach(() => {
+    // Only the clock is fake: 3 December 2026, 10:00.
+    jest.useFakeTimers({
+      now: new Date(2026, 11, 3, 10, 0),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const ids = () => notifications.scheduled.map((r) => r.identifier);
+
+  it('schedules nothing while reminders are off', async () => {
+    notifications.scheduled = [
+      { identifier: 'meal-lunch-2026-12-03', content: { title: 'Обед' }, trigger: null },
+    ];
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).toEqual([]));
+  });
+
+  it('plans a week ahead and leaves out a meal already logged today', async () => {
+    await saveSettings(true);
+    const first = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).toContain('meal-lunch-2026-12-03'));
+    expect(ids()).toHaveLength(2 + 3 * 6);
+    expect(ids()).not.toContain('meal-breakfast-2026-12-03');
+    expect(notifications.scheduled[0].content).toMatchObject({ title: 'Обед' });
+    await first.unmount();
+
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-03',
+      eatenAt: new Date().toISOString(),
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Суп',
+      grams: 300,
+      kcal: 150,
+      protein: 6,
+      fat: 5,
+      carbs: 20,
+      method: 'manual',
+    });
+    const view = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).not.toContain('meal-lunch-2026-12-03'));
+    expect(ids()).toContain('meal-lunch-2026-12-04');
+    await view.unmount();
+  });
+
+  it('opens food search for the meal of a tapped reminder', async () => {
+    const { clearLastNotificationResponse } = jest.requireMock('expo-notifications') as {
+      clearLastNotificationResponse: jest.Mock;
+    };
+    setLastResponse(tapResponse('meal-dinner-2026-12-03', { meal: 'dinner', date: '2026-12-03' }));
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/food/search',
+        params: { meal: 'dinner', date: '2026-12-03' },
+      }),
+    );
+    expect(clearLastNotificationResponse).toHaveBeenCalled();
+  });
+});

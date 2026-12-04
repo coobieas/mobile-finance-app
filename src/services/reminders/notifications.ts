@@ -1,0 +1,109 @@
+import {
+  AndroidImportance,
+  cancelScheduledNotificationAsync,
+  DEFAULT_ACTION_IDENTIFIER,
+  getAllScheduledNotificationsAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  scheduleNotificationAsync,
+  SchedulableTriggerInputTypes,
+  setNotificationChannelAsync,
+  type NotificationPermissionsStatus,
+  type NotificationResponse,
+} from 'expo-notifications';
+import { Platform } from 'react-native';
+
+import { mealValues, type Meal } from '@/db/schema';
+import type { PlannedReminder } from '@/features/reminders/model';
+import { isLocalDate, type LocalDate } from '@/lib/local-date';
+
+const CHANNEL = 'meal-reminders';
+/** Identifiers of this feature's notifications start with it (see planReminders). */
+const PREFIX = 'meal-';
+
+export type ReminderPermission = 'granted' | 'denied' | 'blocked';
+
+function toPermission(status: NotificationPermissionsStatus): ReminderPermission {
+  if (status.granted) return 'granted';
+  return status.canAskAgain ? 'denied' : 'blocked';
+}
+
+/** Whether reminders can be shown now, without asking. */
+export async function getReminderPermission(): Promise<ReminderPermission> {
+  return toPermission(await getPermissionsAsync());
+}
+
+/** Asks for notifications if needed; 'blocked' means only the phone settings can allow them. */
+export async function requestReminderPermission(): Promise<ReminderPermission> {
+  const current = await getPermissionsAsync();
+  if (current.granted || !current.canAskAgain) return toPermission(current);
+  return toPermission(await requestPermissionsAsync());
+}
+
+export interface ReminderTexts {
+  channelName: string;
+  title: (meal: Meal) => string;
+  body: string;
+}
+
+let queue: Promise<void> = Promise.resolve();
+
+/**
+ * Replaces the scheduled meal reminders with the planned ones. Without permission it only
+ * clears them; it never asks, so it is safe to run at every start. Calls run one after
+ * another, so a quick second call cannot interleave with the first and leave stale ones.
+ */
+export function scheduleReminders(planned: PlannedReminder[], texts: ReminderTexts) {
+  const run = queue.then(() => replaceReminders(planned, texts));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function replaceReminders(planned: PlannedReminder[], texts: ReminderTexts) {
+  const scheduled = await getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((request) => request.identifier.startsWith(PREFIX))
+      .map((request) => cancelScheduledNotificationAsync(request.identifier)),
+  );
+  if (planned.length === 0) return;
+  if (!(await getPermissionsAsync()).granted) return;
+
+  if (Platform.OS === 'android') {
+    await setNotificationChannelAsync(CHANNEL, {
+      name: texts.channelName,
+      importance: AndroidImportance.DEFAULT,
+    });
+  }
+  for (const reminder of planned) {
+    await scheduleNotificationAsync({
+      identifier: reminder.id,
+      content: {
+        title: texts.title(reminder.meal),
+        body: texts.body,
+        data: { meal: reminder.meal, date: reminder.localDate },
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.DATE,
+        date: reminder.at,
+        channelId: CHANNEL,
+      },
+    });
+  }
+}
+
+/** The meal and day a tapped reminder is about; null for anything that is not one. */
+export function reminderTarget(
+  response: NotificationResponse | null | undefined,
+): { meal: Meal; date: LocalDate } | null {
+  if (!response || response.actionIdentifier !== DEFAULT_ACTION_IDENTIFIER) {
+    return null;
+  }
+  const { identifier, content } = response.notification.request;
+  const meal = content.data?.meal;
+  const date = content.data?.date;
+  if (!identifier.startsWith(PREFIX)) return null;
+  if (typeof meal !== 'string' || !(mealValues as readonly string[]).includes(meal)) return null;
+  if (typeof date !== 'string' || !isLocalDate(date)) return null;
+  return { meal: meal as Meal, date };
+}

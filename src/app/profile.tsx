@@ -190,6 +190,11 @@ function ProfileView({
 
       <Button
         variant="secondary"
+        title={t('profile.reminders')}
+        onPress={() => router.push('/reminders')}
+      />
+      <Button
+        variant="secondary"
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />
