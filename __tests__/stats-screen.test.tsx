@@ -83,6 +83,19 @@ describe('StatsScreen', () => {
     expect(screen.getByText(/на 300 ккал больше нормы/)).toBeTruthy();
   });
 
+  it('says so instead of listing empty days when the period has no entries', async () => {
+    await entry(addDays(toLocalDate(), -20), 2300);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('За этот период в дневнике пока нет записей.')).toBeTruthy();
+    expect(screen.queryAllByLabelText(/: нет записей$/)).toHaveLength(0);
+
+    await fireEvent.press(screen.getByText('30 дней'));
+    expect(await screen.findByText('Дней с записями: 1 из 30')).toBeTruthy();
+    expect(screen.queryByText('За этот период в дневнике пока нет записей.')).toBeNull();
+    expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(29);
+  });
+
   it('opens a day in the diary', async () => {
     const day = addDays(toLocalDate(), -1);
     await entry(day, 1700);

@@ -58,8 +58,15 @@ function Stats({ profile }: { profile: Profile }) {
         <>
           <Average profile={profile} summary={summary} total={days.length} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
-          <DayBars days={days} targetKcal={profile.targetKcal} today={today} />
-          <AppText variant="caption">{t('stats.daysHint')}</AppText>
+          {summary.loggedDays > 0 ? (
+            <>
+              <DayBars days={days} targetKcal={profile.targetKcal} today={today} />
+              <AppText variant="caption">{t('stats.daysHint')}</AppText>
+            </>
+          ) : (
+            // A column of empty bars would only say "nothing" thirty times over.
+            <AppText variant="muted">{t('stats.daysNone')}</AppText>
+          )}
         </>
       )}
     </ScrollView>
