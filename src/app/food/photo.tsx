@@ -26,6 +26,7 @@ import {
   type PhotoItemDraft,
   type PhotoItemError,
 } from '@/features/photo/model';
+import { PICKER_OPTIONS } from '@/features/photo/use-photo-picker';
 import { defaultMealFor, formatNum } from '@/lib/format';
 import { isLocalDate, toLocalDate } from '@/lib/local-date';
 import { PhotoRequestError, type PhotoError } from '@/services/photo/client';
@@ -37,13 +38,6 @@ import { useColors } from '@/ui/theme';
 
 type Params = { meal?: string; date?: string };
 type Problem = PhotoError['kind'] | 'camera_denied' | 'camera_blocked' | 'read';
-
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
-  mediaTypes: ['images'],
-  // The photo is scaled down and compressed again before upload (preparePhoto).
-  quality: 0.8,
-  exif: false,
-};
 
 /**
  * Photo of a meal → dishes with weight and nutrition from the recognition server → an

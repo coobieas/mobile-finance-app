@@ -7,10 +7,15 @@ import type {
 import {
   createCallerLimiter,
   ESTIMATE_SCHEMA,
+  LABEL_SCHEMA,
+  LABEL_SYSTEM_PROMPT,
+  LABEL_USER_PROMPT,
   MAX_BODY_BYTES,
   parseRequest,
+  type PhotoTask,
   SYSTEM_PROMPT,
   toEstimate,
+  toLabel,
   userPrompt,
 } from './estimate.ts';
 
@@ -36,6 +41,34 @@ export interface HandlerOptions {
   log?: (message: string, details?: Record<string, unknown>) => void;
 }
 
+/** What the model is asked for each task, and how its answer becomes the response body. */
+const TASK_SETUP: Record<
+  PhotoTask,
+  {
+    schema: Record<string, unknown>;
+    system: string;
+    prompt: (locale: string) => string;
+    parse: (text: string) => unknown;
+    /** The body for a declined photo: nothing found. */
+    refused: Record<string, unknown>;
+  }
+> = {
+  meal: {
+    schema: ESTIMATE_SCHEMA,
+    system: SYSTEM_PROMPT,
+    prompt: userPrompt,
+    parse: toEstimate,
+    refused: { items: [], refused: true },
+  },
+  label: {
+    schema: LABEL_SCHEMA,
+    system: LABEL_SYSTEM_PROMPT,
+    prompt: () => LABEL_USER_PROMPT,
+    parse: toLabel,
+    refused: { label: null, refused: true },
+  },
+};
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
@@ -43,10 +76,10 @@ const json = (status: number, body: unknown) =>
   });
 
 /**
- * POST { image: { base64, mimeType }, locale } → { items: [...] } in the app's contract.
- * The status codes are the ones the app tells apart: 413 too large, 429 slow down, any other
- * failure is a server problem. A refusal comes back as an empty list, which the app shows as
- * "no food found".
+ * POST { image: { base64, mimeType }, locale, task } → { items: [...] } for a meal, or
+ * { label: {...} | null } for a package label, in the app's contract. The status codes are
+ * the ones the app tells apart: 413 too large, 429 slow down, any other failure is a server
+ * problem. A refusal comes back as nothing found.
  */
 export function createHandler({
   messages,
@@ -78,7 +111,8 @@ export function createHandler({
     }
     const parsed = parseRequest(body);
     if (!parsed.ok) return json(parsed.status, { error: parsed.error });
-    const { image, locale } = parsed.request;
+    const { image, locale, task } = parsed.request;
+    const setup = TASK_SETUP[task];
 
     // Stop paying for an answer nobody waits for: the deadline, or the app hanging up.
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(deadlineMs)]);
@@ -89,16 +123,17 @@ export function createHandler({
           model,
           max_tokens: 8_000,
           // Thinking is always on for this model; effort sets its depth. Portions are rough
-          // estimates the person corrects anyway, so a quick answer matters more.
+          // estimates the person corrects anyway, and copying a label needs no long
+          // reasoning, so a quick answer matters more.
           output_config: {
             effort,
-            format: { type: 'json_schema', schema: ESTIMATE_SCHEMA },
+            format: { type: 'json_schema', schema: setup.schema },
           },
           // If the model's safety checks decline the photo, the API retries it on the model
           // Anthropic recommends for that case, within the same call.
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-          system: SYSTEM_PROMPT,
+          system: setup.system,
           messages: [
             {
               role: 'user',
@@ -107,7 +142,7 @@ export function createHandler({
                   type: 'image',
                   source: { type: 'base64', media_type: image.mediaType, data: image.data },
                 },
-                { type: 'text', text: userPrompt(locale) },
+                { type: 'text', text: setup.prompt(locale) },
               ],
             },
           ],
@@ -120,7 +155,7 @@ export function createHandler({
 
     if (message.stop_reason === 'refusal') {
       log('refused', { category: message.stop_details?.category ?? null, model: message.model });
-      return json(200, { items: [], refused: true });
+      return json(200, setup.refused);
     }
     if (message.stop_reason === 'max_tokens') {
       log('answer cut off', { usage: message.usage });
@@ -133,12 +168,12 @@ export function createHandler({
       .slice(lastSwitch + 1)
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join('');
-    const estimate = toEstimate(text);
-    if (!estimate) {
-      log('unexpected answer', { stop_reason: message.stop_reason });
+    const answer = setup.parse(text);
+    if (!answer) {
+      log('unexpected answer', { stop_reason: message.stop_reason, task });
       return json(502, { error: 'bad_answer' });
     }
-    return json(200, estimate);
+    return json(200, answer);
   };
 }
 

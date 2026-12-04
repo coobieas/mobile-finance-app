@@ -1,6 +1,11 @@
 import { createRateLimiter } from '@/lib/rate-limit';
 
-import { parsePhotoEstimate, type PhotoEstimate } from './parse';
+import {
+  parseLabelReading,
+  parsePhotoEstimate,
+  type LabelReading,
+  type PhotoEstimate,
+} from './parse';
 
 /** Set at build time; without it the app has no recognition server to talk to. */
 export const PHOTO_ENDPOINT = process.env.EXPO_PUBLIC_PHOTO_ENDPOINT ?? '';
@@ -38,6 +43,8 @@ export interface PhotoClient {
   readonly available: boolean;
   /** Dishes on the photo; throws PhotoRequestError. */
   estimate(image: PhotoImage): Promise<PhotoEstimate>;
+  /** The nutrition table printed on a package; throws PhotoRequestError. */
+  readLabel(image: PhotoImage): Promise<LabelReading>;
 }
 
 interface Options {
@@ -56,54 +63,66 @@ export function createPhotoClient({
   // Each request costs money on the server; this only stops accidental repeats.
   const limiter = createRateLimiter(5, 60_000, now);
 
+  /** POSTs a photo with its task and returns the JSON answer; throws PhotoRequestError. */
+  async function send(image: PhotoImage, task: 'meal' | 'label'): Promise<unknown> {
+    if (!endpoint) throw new PhotoRequestError({ kind: 'not_configured' });
+    const wait = limiter.acquire();
+    if (wait > 0) throw new PhotoRequestError({ kind: 'rate_limited', retryInMs: wait });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(apiKey ? { apikey: apiKey } : {}),
+        },
+        // A meal goes without a task, which servers from before labels also understand.
+        body: JSON.stringify(
+          task === 'meal' ? { image, locale: 'ru' } : { image, locale: 'ru', task },
+        ),
+        signal: controller.signal,
+      });
+    } catch {
+      throw new PhotoRequestError({ kind: 'network' });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 413) throw new PhotoRequestError({ kind: 'too_large' });
+    if (res.status === 429) {
+      throw new PhotoRequestError({ kind: 'rate_limited', retryInMs: 60_000 });
+    }
+    if (!res.ok) throw new PhotoRequestError({ kind: 'server' });
+    try {
+      return await res.json();
+    } catch {
+      throw new PhotoRequestError({ kind: 'server' });
+    }
+  }
+
   return {
     demo: false,
     available: endpoint !== '',
     async estimate(image) {
-      if (!endpoint) throw new PhotoRequestError({ kind: 'not_configured' });
-      const wait = limiter.acquire();
-      if (wait > 0) throw new PhotoRequestError({ kind: 'rate_limited', retryInMs: wait });
-
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      let res: Response;
-      try {
-        res = await fetchImpl(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(apiKey ? { apikey: apiKey } : {}),
-          },
-          body: JSON.stringify({ image, locale: 'ru' }),
-          signal: controller.signal,
-        });
-      } catch {
-        throw new PhotoRequestError({ kind: 'network' });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (res.status === 413) throw new PhotoRequestError({ kind: 'too_large' });
-      if (res.status === 429) {
-        throw new PhotoRequestError({ kind: 'rate_limited', retryInMs: 60_000 });
-      }
-      if (!res.ok) throw new PhotoRequestError({ kind: 'server' });
-      let body: unknown;
-      try {
-        body = await res.json();
-      } catch {
-        throw new PhotoRequestError({ kind: 'server' });
-      }
-      const estimate = parsePhotoEstimate(body);
+      const estimate = parsePhotoEstimate(await send(image, 'meal'));
       if (estimate.items.length === 0) throw new PhotoRequestError({ kind: 'nothing_found' });
       return estimate;
+    },
+    async readLabel(image) {
+      const label = parseLabelReading(await send(image, 'label'));
+      if (!label) throw new PhotoRequestError({ kind: 'nothing_found' });
+      return label;
     },
   };
 }
 
 /**
- * Stand-in for development builds without a server, so the screen can be tried end to end.
- * Its dishes are labelled as examples and their numbers are placeholders, not food data.
+ * Stand-in for development builds without a server, so the screens can be tried end to end.
+ * Its dishes and label are named as examples and their numbers are placeholders, not food
+ * data.
  */
 export function createDemoPhotoClient({ delayMs = 800 }: { delayMs?: number } = {}): PhotoClient {
   return {
@@ -132,6 +151,22 @@ export function createDemoPhotoClient({ delayMs = 800 }: { delayMs?: number } = 
             confidence: 'low',
           },
         ],
+      };
+    },
+    async readLabel() {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return {
+        name: 'Пример: продукт с этикетки',
+        brand: null,
+        per: '100g',
+        servingGrams: null,
+        kcal: 250,
+        protein: 10,
+        fat: 8,
+        carbs: 33,
+        fiber: 3,
+        sugar: 12,
+        salt: 0.5,
       };
     },
   };
