@@ -1,8 +1,8 @@
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { foods, recipeItems, type Food, type RecipeItem } from '@/db/schema';
-import type { Per100 } from '@/domain/nutrition';
-import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
+import { computeRecipe, type Per100, type RecipeItemInput } from '@/domain/nutrition';
+import { parseFoodRef, userFoodRef, type FoodRef } from '@/lib/food-ref';
 import { newId, nowIso } from '@/lib/id';
 import { normalizeSearch } from '@/lib/search';
 
@@ -104,4 +104,64 @@ export async function getRecipe(
     ingredients.push({ item, food: ref?.kind === 'food' ? await getFood(db, ref.id) : null });
   }
   return { recipe, ingredients };
+}
+
+/**
+ * Recounts the recipes that use a food, after the food's nutrition changed, so search and
+ * the portion screen show the dish as it is now. Ingredients deleted since keep counting
+ * with their last values, as they did when the recipe was saved. Diary entries keep their
+ * own copy and do not change. Returns the ids of the recipes whose values changed.
+ */
+export async function refreshRecipesUsing(
+  db: Db,
+  foodId: string,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const uses = await db
+    .select({ recipeId: recipeItems.recipeId })
+    .from(recipeItems)
+    .where(and(eq(recipeItems.foodRef, userFoodRef(foodId)), isNull(recipeItems.deletedAt)))
+    .all();
+  const changed: string[] = [];
+  for (const recipeId of new Set(uses.map((u) => u.recipeId))) {
+    const recipe = await getFood(db, recipeId);
+    if (!recipe || recipe.source !== 'recipe') continue;
+    const items = await recountableItems(db, recipeId);
+    const totals = items && computeRecipe(items, recipe.yieldGrams, recipe.servings);
+    if (!totals) continue;
+    const { per100 } = totals;
+    if (
+      per100.kcal100 === recipe.kcal100 &&
+      per100.protein100 === recipe.protein100 &&
+      per100.fat100 === recipe.fat100 &&
+      per100.carbs100 === recipe.carbs100
+    ) {
+      continue;
+    }
+    await db
+      .update(foods)
+      .set({ ...per100, updatedAt: nowIso(now) })
+      .where(eq(foods.id, recipeId));
+    changed.push(recipeId);
+  }
+  return changed;
+}
+
+/** A recipe's ingredients with their current values, deleted foods included; null if one is unknown. */
+async function recountableItems(db: Db, recipeId: string): Promise<RecipeItemInput[] | null> {
+  const items = await db
+    .select()
+    .from(recipeItems)
+    .where(and(eq(recipeItems.recipeId, recipeId), isNull(recipeItems.deletedAt)))
+    .all();
+  const result: RecipeItemInput[] = [];
+  for (const item of items) {
+    const ref = parseFoodRef(item.foodRef);
+    const food =
+      ref?.kind === 'food' ? await db.select().from(foods).where(eq(foods.id, ref.id)).get() : null;
+    if (!food) return null;
+    const { kcal100, protein100, fat100, carbs100 } = food;
+    result.push({ per100: { kcal100, protein100, fat100, carbs100 }, grams: item.grams });
+  }
+  return result;
 }
