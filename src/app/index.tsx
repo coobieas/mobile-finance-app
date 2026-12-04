@@ -287,7 +287,7 @@ function MealSection({
           ]}
         >
           <View style={styles.entryText}>
-            <AppText numberOfLines={1}>{e.name}</AppText>
+            <AppText numberOfLines={2}>{e.name}</AppText>
             {e.grams != null ? (
               <AppText variant="caption">
                 {t('common.grams', { value: formatNum(e.grams) })}
