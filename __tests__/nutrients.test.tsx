@@ -445,16 +445,31 @@ describe('screens', () => {
       const { unmount } = await renderWithApp(<DiaryScreen />, db);
 
       const line = await screen.findByTestId('day-extras');
-      expect(line).toHaveTextContent('Клетчатка 6,5 г · Сахар — · Соль 1,35 г');
-      expect(line.props.accessibilityLabel).toBe('Клетчатка 6,5 г, Сахар: нет данных, Соль 1,35 г');
+      expect(line).toHaveTextContent(/^Клетчатка 6,5 г · Сахар — · Соль 1,35 г/);
+      expect(line.props.accessibilityLabel).toBe(
+        'Клетчатка 6,5 г, Сахар: нет данных, Соль 1,35 г. ' +
+          'Ориентиры ВОЗ: клетчатки не меньше 25 г, соли меньше 5 г в день.',
+      );
       expect(screen.queryByText(/суммы неполные/)).toBeNull();
       await unmount();
 
       await addEntry(db, entry({ localDate: today, name: 'Быстрые калории', method: 'quick' }));
       await renderWithApp(<DiaryScreen />, db);
       expect(
-        await screen.findByText('Не у всех записей есть эти данные, так что суммы неполные.'),
+        await screen.findByText(/Не у всех записей есть эти данные, так что суммы неполные\.$/),
       ).toBeTruthy();
+    });
+
+    it('marks salt above the WHO reference', async () => {
+      await addEntry(db, entry({ localDate: today, salt: 3.5 }));
+      await addEntry(db, entry({ localDate: today, salt: 2 }));
+      await renderWithApp(<DiaryScreen />, db);
+
+      const line = await screen.findByTestId('day-extras');
+      expect(line.props.accessibilityLabel).toMatch(
+        /^Клетчатка: нет данных, Сахар: нет данных, Соль 5,5 г, больше ориентира ВОЗ\./,
+      );
+      expect(screen.getByText('Соль 5,5 г')).toHaveStyle({ color: '#BF360C' });
     });
   });
 });

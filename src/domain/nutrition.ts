@@ -124,6 +124,14 @@ export type Extra = (typeof EXTRAS)[number];
 export type Extras = Partial<Record<Extra, number | null>>;
 export type Extras100 = Partial<Record<`${Extra}100`, number | null>>;
 
+/**
+ * WHO healthy diet guidance for adults (fact sheet "Healthy diet", 2026): at least 25 g of
+ * dietary fibre and less than 5 g of salt a day. Its sugar limit is for free sugars, which
+ * labels do not give (they print total sugars), so sugar has no reference here.
+ */
+export const WHO_FIBER_MIN_G = 25;
+export const WHO_SALT_MAX_G = 5;
+
 export type Macro = 'kcal' | 'protein' | 'fat' | 'carbs';
 
 export interface Nutrients extends Extras {
