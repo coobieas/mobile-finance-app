@@ -46,6 +46,7 @@ export default function ExportScreen() {
     waist: t('export.columns.waist'),
     hips: t('export.columns.hips'),
     chest: t('export.columns.chest'),
+    note: t('export.columns.note'),
     meals: Object.fromEntries(mealValues.map((m) => [m, t(`diary.meals.${m}`)])) as Record<
       Meal,
       string
@@ -58,14 +59,15 @@ export default function ExportScreen() {
     try {
       const range = exportRange(today, period);
       const data = await load.mutateAsync(range);
-      const { entries, weights, water, activity, measurements } = data;
-      const otherDays = weights.length + water.length + activity.length + measurements.length;
+      const { entries, weights, water, activity, measurements, notes } = data;
+      const otherDays =
+        weights.length + water.length + activity.length + measurements.length + notes.length;
       if (entries.length === 0 && (kind === 'entries' || otherDays === 0)) {
         setProblem('empty');
         return;
       }
       const first =
-        [...entries, ...weights, ...water, ...activity, ...measurements]
+        [...entries, ...weights, ...water, ...activity, ...measurements, ...notes]
           .map((r) => r.localDate)
           .sort()[0] ?? range.to;
       const text = kind === 'days' ? daysCsv(data, labels()) : entriesCsv(entries, labels());

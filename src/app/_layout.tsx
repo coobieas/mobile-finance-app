@@ -107,6 +107,10 @@ export default function RootLayout() {
                   options={{ title: t('activity.title'), presentation: 'modal' }}
                 />
                 <Stack.Screen
+                  name="note"
+                  options={{ title: t('notes.title'), presentation: 'modal' }}
+                />
+                <Stack.Screen
                   name="meal-set"
                   options={{ title: t('sets.title'), presentation: 'modal' }}
                 />

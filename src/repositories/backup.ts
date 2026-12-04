@@ -3,6 +3,7 @@ import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 
 import {
   activityLogs,
+  dayNotes,
   diaryEntries,
   fasts,
   favorites,
@@ -62,6 +63,7 @@ export async function exportBackup(
       .all(),
     measurements: await db.select().from(measurements).where(eq(measurements.userId, userId)).all(),
     fasts: await db.select().from(fasts).where(eq(fasts.userId, userId)).all(),
+    dayNotes: await db.select().from(dayNotes).where(eq(dayNotes.userId, userId)).all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -259,6 +261,36 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
     for (const row of data.fasts) {
       if (upsertById(tx, fasts, { ...row, userId, notify: false })) summary.fasts++;
     }
+
+    // One note per day: the newer text wins.
+    for (const row of data.dayNotes) {
+      const note = { ...row, userId };
+      const sameDay = note.deletedAt
+        ? undefined
+        : tx
+            .select()
+            .from(dayNotes)
+            .where(
+              and(
+                eq(dayNotes.userId, userId),
+                eq(dayNotes.localDate, note.localDate),
+                isNull(dayNotes.deletedAt),
+                ne(dayNotes.id, note.id),
+              ),
+            )
+            .get();
+      if (sameDay) {
+        if (newer(note, sameDay)) {
+          tx.update(dayNotes)
+            .set({ text: note.text, updatedAt: note.updatedAt })
+            .where(eq(dayNotes.id, sameDay.id))
+            .run();
+          summary.notes++;
+        }
+      } else if (upsertById(tx, dayNotes, note)) {
+        summary.notes++;
+      }
+    }
   });
   return summary;
 }
@@ -274,7 +306,8 @@ type IdTable =
   | typeof mealSets
   | typeof mealSetItems
   | typeof measurements
-  | typeof fasts;
+  | typeof fasts
+  | typeof dayNotes;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {

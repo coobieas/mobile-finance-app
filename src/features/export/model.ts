@@ -53,6 +53,7 @@ export interface ExportLabels {
   waist: string;
   hips: string;
   chest: string;
+  note: string;
   meals: Record<Meal, string>;
 }
 
@@ -69,6 +70,7 @@ export interface DayRow {
   waistCm: number | null;
   hipsCm: number | null;
   chestCm: number | null;
+  note: string | null;
 }
 
 /** What the daily table is made of: entries plus the per-day weight, water and activity. */
@@ -78,6 +80,7 @@ export interface DaysData {
   water?: { localDate: LocalDate; ml: number }[];
   activity?: { localDate: LocalDate; kcal: number }[];
   measurements?: Pick<Measurement, 'localDate' | 'waistCm' | 'hipsCm' | 'chestCm'>[];
+  notes?: { localDate: LocalDate; text: string }[];
 }
 
 /** One row per day that has entries, a weight, water or activity, oldest first. */
@@ -87,6 +90,7 @@ export function dayRows({
   water = [],
   activity = [],
   measurements = [],
+  notes = [],
 }: DaysData): DayRow[] {
   const days = new Map<LocalDate, DayRow>();
   const day = (localDate: LocalDate) => {
@@ -105,6 +109,7 @@ export function dayRows({
         waistCm: null,
         hipsCm: null,
         chestCm: null,
+        note: null,
       };
       days.set(localDate, row);
     }
@@ -124,6 +129,7 @@ export function dayRows({
   for (const m of measurements) {
     Object.assign(day(m.localDate), { waistCm: m.waistCm, hipsCm: m.hipsCm, chestCm: m.chestCm });
   }
+  for (const n of notes) day(n.localDate).note = n.text;
   return [...days.values()].sort((a, b) => a.localDate.localeCompare(b.localDate));
 }
 
@@ -141,10 +147,11 @@ export function daysCsv(data: DaysData, l: ExportLabels): string {
     d.waistCm == null ? null : formatNum(d.waistCm, 1),
     d.hipsCm == null ? null : formatNum(d.hipsCm, 1),
     d.chestCm == null ? null : formatNum(d.chestCm, 1),
+    d.note,
   ]);
   const header = [
     ...[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count],
-    ...[l.weight, l.water, l.activity, l.waist, l.hips, l.chest],
+    ...[l.weight, l.water, l.activity, l.waist, l.hips, l.chest, l.note],
   ];
   return toCsv([header, ...rows]);
 }

@@ -13,6 +13,7 @@ import {
   useActivities,
   useAddWater,
   useCopyEntries,
+  useDayNote,
   useDiary,
   useProfile,
   useRemoveLastWater,
@@ -91,6 +92,7 @@ function Diary({ profile }: { profile: Profile }) {
         addedToTarget={profile.activityToTarget}
       />
       <WaterCard date={date} />
+      <NoteCard date={date} />
     </ScrollView>
   );
 }
@@ -163,6 +165,29 @@ function ActivityCard({
         />
       </View>
     </Card>
+  );
+}
+
+/** The note to the day; opens the note screen to write or edit it. */
+function NoteCard({ date }: { date: LocalDate }) {
+  const { t } = useTranslation();
+  const note = useDayNote(date);
+  const open = () => router.push({ pathname: '/note', params: { date } });
+  if (!note.isSuccess) return null;
+  if (!note.data) {
+    return <Button variant="ghost" title={t('notes.add')} onPress={open} style={styles.noteAdd} />;
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('notes.edit', { text: note.data.text })}
+      onPress={open}
+    >
+      <Card style={styles.note}>
+        <AppText variant="caption">{t('notes.cardTitle')}</AppText>
+        <AppText numberOfLines={6}>{note.data.text}</AppText>
+      </Card>
+    </Pressable>
   );
 }
 
@@ -437,6 +462,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   water: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   waterButton: { minWidth: 48 },
+  note: { gap: 4 },
+  noteAdd: { alignSelf: 'center' },
   dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dayTitle: { flex: 1, alignItems: 'center' },
   dayLoading: { marginTop: 24 },
