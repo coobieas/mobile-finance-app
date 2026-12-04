@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals, useProfile, useWeightsBetween } from '@/data/hooks';
+import { useDailyTotals, useEntriesBetween, useProfile, useWeightsBetween } from '@/data/hooks';
 import type { Profile } from '@/db/schema';
 import {
   barScale,
@@ -13,6 +13,7 @@ import {
   streak,
   STREAK_WINDOW_DAYS,
   summarize,
+  topFoods,
   weightChart,
   type Period,
   type PeriodSummary,
@@ -28,7 +29,7 @@ import { Segmented } from '@/ui/form';
 import { SectionTitle } from '@/ui/list';
 import { LineChart } from '@/ui/line-chart';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
-import { MacroProgress } from '@/ui/progress';
+import { MacroProgress, ProgressBar } from '@/ui/progress';
 import { useColors } from '@/ui/theme';
 
 /** Calories by day against the target, and average calories and macros, for 7 or 30 days. */
@@ -74,6 +75,7 @@ function Stats({ profile }: { profile: Profile }) {
               {profile.activityToTarget ? (
                 <AppText variant="caption">{t('stats.activityNote')}</AppText>
               ) : null}
+              <TopFoodsCard from={from} to={to} />
             </>
           ) : (
             // A column of empty bars would only say "nothing" thirty times over.
@@ -278,6 +280,60 @@ function WeightCard({ profile, from, to }: { profile: Profile; from: string; to:
   );
 }
 
+/** Percent of the period's calories; a sliver shows as "<1" rather than a misleading 0. */
+function percent(share: number): string {
+  const value = Math.round(share * 100);
+  return value < 1 ? '<1' : String(value);
+}
+
+/**
+ * The foods that gave the most calories in the period, biggest first. The bars share one scale
+ * with the top food at full width; the numbers next to them carry the values.
+ */
+function TopFoodsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const entries = useEntriesBetween(from, to);
+  const { items } = topFoods(entries.data ?? []);
+  const top = items[0];
+  if (!top) return null;
+
+  return (
+    <>
+      <SectionTitle>{t('stats.topFoods.title')}</SectionTitle>
+      <Card style={styles.topFoods}>
+        {items.map((food) => {
+          const values = {
+            name: food.name,
+            kcal: formatNum(food.kcal),
+            share: percent(food.share),
+            n: food.entries,
+          };
+          return (
+            <View
+              key={food.key}
+              accessible
+              accessibilityLabel={t('stats.topFoods.label', values)}
+              style={styles.topFood}
+              testID="top-food"
+            >
+              <View style={styles.topFoodLine}>
+                <AppText style={styles.topFoodName} numberOfLines={2}>
+                  {food.name}
+                </AppText>
+                <AppText style={styles.topFoodValue}>{t('stats.topFoods.value', values)}</AppText>
+              </View>
+              <ProgressBar value={food.kcal} max={top.kcal} color={c.primary} height={6} />
+              <AppText variant="caption">{t('stats.topFoods.entries', values)}</AppText>
+            </View>
+          );
+        })}
+        <AppText variant="caption">{t('stats.topFoods.hint')}</AppText>
+      </Card>
+    </>
+  );
+}
+
 /**
  * One horizontal bar per day, newest first, on a shared scale with a mark at the target.
  * Each row is also the day's line in a table (date and number), so nothing relies on the bar.
@@ -366,4 +422,9 @@ const styles = StyleSheet.create({
   },
   targetMark: { position: 'absolute', width: 2, height: BAR * 2, marginLeft: -1 },
   dayValue: { width: 84, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  topFoods: { gap: 14 },
+  topFood: { gap: 4 },
+  topFoodLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  topFoodName: { flex: 1 },
+  topFoodValue: { fontVariant: ['tabular-nums'] },
 });
