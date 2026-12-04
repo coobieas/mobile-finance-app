@@ -12,6 +12,7 @@ import {
   periodValues,
   streak,
   STREAK_WINDOW_DAYS,
+  mealShares,
   summarize,
   topFoods,
   weightChart,
@@ -75,6 +76,7 @@ function Stats({ profile }: { profile: Profile }) {
               {profile.activityToTarget ? (
                 <AppText variant="caption">{t('stats.activityNote')}</AppText>
               ) : null}
+              <MealSharesCard from={from} to={to} />
               <TopFoodsCard from={from} to={to} />
             </>
           ) : (
@@ -282,8 +284,49 @@ function WeightCard({ profile, from, to }: { profile: Profile; from: string; to:
 
 /** Percent of the period's calories; a sliver shows as "<1" rather than a misleading 0. */
 function percent(share: number): string {
+  if (share === 0) return '0';
   const value = Math.round(share * 100);
   return value < 1 ? '<1' : String(value);
+}
+
+/** Each meal's part of the period's calories, in the diary's order, with bars on a 0–100% scale. */
+function MealSharesCard({ from, to }: { from: LocalDate; to: LocalDate }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const entries = useEntriesBetween(from, to);
+  const shares = mealShares(entries.data ?? []);
+  if (!shares) return null;
+
+  return (
+    <>
+      <SectionTitle>{t('stats.meals.title')}</SectionTitle>
+      <Card style={styles.topFoods}>
+        {shares.map((m) => {
+          const values = {
+            meal: t(`diary.meals.${m.meal}`),
+            kcal: formatNum(m.kcal),
+            share: percent(m.share),
+          };
+          return (
+            <View
+              key={m.meal}
+              accessible
+              accessibilityLabel={t('stats.meals.label', values)}
+              style={styles.topFood}
+              testID="meal-share"
+            >
+              <View style={styles.topFoodLine}>
+                <AppText style={styles.topFoodName}>{values.meal}</AppText>
+                <AppText style={styles.topFoodValue}>{t('stats.meals.value', values)}</AppText>
+              </View>
+              <ProgressBar value={m.share} max={1} color={c.primary} height={6} />
+            </View>
+          );
+        })}
+        <AppText variant="caption">{t('stats.meals.hint')}</AppText>
+      </Card>
+    </>
+  );
 }
 
 /**

@@ -1,3 +1,4 @@
+import { mealValues, type Meal } from '@/db/schema';
 import type { Nutrients } from '@/domain/nutrition';
 import { chartScale, round1, scaleY } from '@/lib/chart-scale';
 import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
@@ -227,4 +228,30 @@ export function topFoods(
     .slice(0, limit)
     .map((g) => ({ ...g, share: g.kcal / totalKcal }));
   return { items, totalKcal };
+}
+
+export interface MealShare {
+  meal: Meal;
+  kcal: number;
+  /** Part of all the period's calories, 0 to 1. */
+  share: number;
+}
+
+/**
+ * Calories of each meal over a period and their part of the whole, in the diary's meal order.
+ * Null when the period has no calories, since shares of nothing say nothing.
+ */
+export function mealShares(entries: { meal: Meal; kcal: number }[]): MealShare[] | null {
+  const kcal = new Map<Meal, number>(mealValues.map((m) => [m, 0]));
+  let total = 0;
+  for (const e of entries) {
+    if (!(e.kcal > 0)) continue;
+    kcal.set(e.meal, (kcal.get(e.meal) ?? 0) + e.kcal);
+    total += e.kcal;
+  }
+  if (total === 0) return null;
+  return mealValues.map((meal) => {
+    const value = kcal.get(meal) ?? 0;
+    return { meal, kcal: value, share: value / total };
+  });
 }

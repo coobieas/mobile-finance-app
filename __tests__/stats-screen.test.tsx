@@ -126,6 +126,12 @@ describe('StatsScreen', () => {
       'Йогурт: 150 ккал, 9% калорий за период, записей: 1',
     ]);
     expect(screen.getByText('600 ккал · 34%')).toBeTruthy();
+    expect(screen.getAllByTestId('meal-share').map((r) => r.props.accessibilityLabel)).toEqual([
+      'Завтрак: 0 ккал, 0% калорий за период',
+      'Обед: 0 ккал, 0% калорий за период',
+      'Ужин: 1750 ккал, 100% калорий за период',
+      'Перекус: 0 ккал, 0% калорий за период',
+    ]);
 
     await fireEvent.press(screen.getByText('30 дней'));
     await waitFor(() =>
@@ -165,6 +171,7 @@ describe('StatsScreen', () => {
     expect(await screen.findByText('За этот период в дневнике пока нет записей.')).toBeTruthy();
     expect(screen.queryAllByLabelText(/: нет записей$/)).toHaveLength(0);
     expect(screen.queryByText('Больше всего калорий')).toBeNull();
+    expect(screen.queryByText('По приёмам пищи')).toBeNull();
 
     await fireEvent.press(screen.getByText('30 дней'));
     expect(await screen.findByText('Дней с записями: 1 из 30')).toBeTruthy();
