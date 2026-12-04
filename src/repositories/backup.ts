@@ -7,6 +7,8 @@ import {
   favorites,
   foodPortions,
   foods,
+  mealSetItems,
+  mealSets,
   profiles,
   recipeItems,
   waterLogs,
@@ -31,6 +33,7 @@ export async function exportBackup(
   now: Date = new Date(),
 ): Promise<Backup> {
   const ownFoods = db.select({ id: foods.id }).from(foods).where(eq(foods.userId, userId));
+  const ownSets = db.select({ id: mealSets.id }).from(mealSets).where(eq(mealSets.userId, userId));
   const data: BackupData = {
     profiles: await db.select().from(profiles).where(eq(profiles.userId, userId)).all(),
     weightLogs: await db.select().from(weightLogs).where(eq(weightLogs.userId, userId)).all(),
@@ -49,6 +52,12 @@ export async function exportBackup(
     favorites: await db.select().from(favorites).where(eq(favorites.userId, userId)).all(),
     waterLogs: await db.select().from(waterLogs).where(eq(waterLogs.userId, userId)).all(),
     activityLogs: await db.select().from(activityLogs).where(eq(activityLogs.userId, userId)).all(),
+    mealSets: await db.select().from(mealSets).where(eq(mealSets.userId, userId)).all(),
+    mealSetItems: await db
+      .select()
+      .from(mealSetItems)
+      .where(inArray(mealSetItems.setId, ownSets))
+      .all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -202,6 +211,14 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
     for (const row of data.activityLogs) {
       if (upsertById(tx, activityLogs, { ...row, userId })) summary.activity++;
     }
+
+    // Sets merge by id like recipes; their foods point to foods matched above.
+    for (const row of data.mealSets) {
+      if (upsertById(tx, mealSets, { ...row, userId })) summary.sets++;
+    }
+    for (const item of data.mealSetItems) {
+      upsertById(tx, mealSetItems, { ...item, foodRef: mapRef(item.foodRef) });
+    }
   });
   return summary;
 }
@@ -213,7 +230,9 @@ type IdTable =
   | typeof weightLogs
   | typeof favorites
   | typeof waterLogs
-  | typeof activityLogs;
+  | typeof activityLogs
+  | typeof mealSets
+  | typeof mealSetItems;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {
