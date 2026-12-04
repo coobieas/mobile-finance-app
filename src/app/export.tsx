@@ -41,6 +41,7 @@ export default function ExportScreen() {
     carbs: t('export.columns.carbs'),
     count: t('export.columns.count'),
     weight: t('export.columns.weight'),
+    water: t('export.columns.water'),
     meals: Object.fromEntries(mealValues.map((m) => [m, t(`diary.meals.${m}`)])) as Record<
       Meal,
       string
@@ -52,14 +53,18 @@ export default function ExportScreen() {
     setBusy(kind);
     try {
       const range = exportRange(today, period);
-      const { entries, weights } = await load.mutateAsync(range);
-      if (entries.length === 0 && (kind === 'entries' || weights.length === 0)) {
+      const { entries, weights, water } = await load.mutateAsync(range);
+      const otherDays = weights.length + water.length;
+      if (entries.length === 0 && (kind === 'entries' || otherDays === 0)) {
         setProblem('empty');
         return;
       }
-      const first = [...entries, ...weights].map((r) => r.localDate).sort()[0] ?? range.to;
+      const first =
+        [...entries, ...weights, ...water].map((r) => r.localDate).sort()[0] ?? range.to;
       const text =
-        kind === 'days' ? daysCsv(entries, weights, labels()) : entriesCsv(entries, labels());
+        kind === 'days'
+          ? daysCsv(entries, weights, water, labels())
+          : entriesCsv(entries, labels());
       await shareCsvFile(
         text,
         exportFileName(kind, range.from ?? first, range.to),

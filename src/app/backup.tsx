@@ -61,7 +61,8 @@ export default function BackupScreen() {
 
   const changed =
     summary &&
-    (summary.profile || summary.entries + summary.foods + summary.weights + summary.favorites > 0);
+    (summary.profile ||
+      summary.entries + summary.foods + summary.weights + summary.favorites + summary.water > 0);
 
   return (
     <ScrollView contentContainerStyle={styles.container}>

@@ -17,6 +17,7 @@ import {
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { getRecipe, saveRecipe } from '@/repositories/recipes';
 import type { Db } from '@/repositories/types';
+import { addWater, waterForDay } from '@/repositories/water';
 import { listWeights, setWeightForDay } from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
 
@@ -102,10 +103,20 @@ describe('backup and restore', () => {
     });
     await addEntry(oldPhone, entry(OLD_PHONE, 'Гречка', `food:${buckwheat.id}`), at(3));
     await setFavorite(oldPhone, OLD_PHONE, `food:${milk.id}`, true, at(4));
+    await addWater(oldPhone, OLD_PHONE, '2026-12-03', 250, at(5));
+    await addWater(oldPhone, OLD_PHONE, '2026-12-03', 500, at(6));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
-    expect(summary).toEqual({ entries: 1, foods: 3, weights: 1, favorites: 1, profile: true });
+    expect(summary).toEqual({
+      entries: 1,
+      foods: 3,
+      weights: 1,
+      favorites: 1,
+      water: 2,
+      profile: true,
+    });
+    expect(await waterForDay(newPhone, NEW_PHONE, '2026-12-03')).toBe(750);
     expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ targetKcal: 1610 });
     expect((await listWeights(newPhone, NEW_PHONE)).map((w) => w.weightKg)).toEqual([64.5]);
     expect(await listEntriesByDate(newPhone, NEW_PHONE, '2026-12-03')).toEqual([
@@ -134,6 +145,7 @@ describe('backup and restore', () => {
       foods: 0,
       weights: 0,
       favorites: 0,
+      water: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);
