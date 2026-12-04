@@ -50,6 +50,7 @@ import {
   firstWeight,
   latestWeight,
   listWeights,
+  listWeightsBetween,
   setWeightForDay,
 } from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
@@ -66,6 +67,8 @@ export const queryKeys = {
   latestWeight: (userId: string) => ['weight', userId, 'latest'] as const,
   weights: (userId: string) => ['weight', userId, 'list'] as const,
   firstWeight: (userId: string) => ['weight', userId, 'first'] as const,
+  weightsBetween: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['weight', userId, 'between', from, to] as const,
   diaryAll: (userId: string) => ['diary', userId] as const,
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
@@ -429,6 +432,16 @@ export function useFirstWeight() {
   return useQuery({
     queryKey: queryKeys.firstWeight(userId),
     queryFn: () => firstWeight(db, userId),
+  });
+}
+
+/** Weighings of the days from `from` to `to`, oldest first. */
+export function useWeightsBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.weightsBetween(userId, from, to),
+    queryFn: () => listWeightsBetween(db, userId, from, to),
   });
 }
 

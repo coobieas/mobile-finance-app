@@ -1,4 +1,11 @@
-import { addDays, ageOn, fromLocalDate, isLocalDate, toLocalDate } from '@/lib/local-date';
+import {
+  addDays,
+  ageOn,
+  daysBetween,
+  fromLocalDate,
+  isLocalDate,
+  toLocalDate,
+} from '@/lib/local-date';
 
 describe('toLocalDate', () => {
   it('uses the local calendar day, not UTC', () => {
@@ -37,6 +44,15 @@ describe('addDays', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
     expect(addDays('2024-03-01', -1)).toBe('2024-02-29');
+  });
+});
+
+describe('daysBetween', () => {
+  it('counts calendar days in either direction, across a DST change', () => {
+    expect(daysBetween('2026-12-01', '2026-12-03')).toBe(2);
+    expect(daysBetween('2026-12-03', '2026-12-01')).toBe(-2);
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
+    expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1);
   });
 });
 

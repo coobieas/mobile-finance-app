@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals, useProfile } from '@/data/hooks';
+import { useDailyTotals, useProfile, useWeightsBetween } from '@/data/hooks';
 import type { Profile } from '@/db/schema';
 import {
   barScale,
@@ -11,16 +11,19 @@ import {
   periodRange,
   periodValues,
   summarize,
+  weightChart,
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
+import { formatChange } from '@/features/profile/model';
 import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
 import { useSession } from '@/stores/session';
 import { Segmented } from '@/ui/form';
 import { SectionTitle } from '@/ui/list';
-import { AppText, Card, CenterMessage } from '@/ui/primitives';
+import { LineChart } from '@/ui/line-chart';
+import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { MacroProgress } from '@/ui/progress';
 import { useColors } from '@/ui/theme';
 
@@ -57,6 +60,7 @@ function Stats({ profile }: { profile: Profile }) {
       ) : (
         <>
           <Average profile={profile} summary={summary} total={days.length} />
+          <WeightCard from={from} to={to} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
@@ -139,6 +143,78 @@ function Average({
 }
 
 /**
+ * Weight over the period as a line on a scale that fits the values, so a change of a kilo is
+ * visible. Tapping the chart shows a point's day and value; the full log is in the profile.
+ */
+function WeightCard({ from, to }: { from: string; to: string }) {
+  const { t, i18n } = useTranslation();
+  const weights = useWeightsBetween(from, to);
+  const [picked, setPicked] = useState<string | null>(null);
+  const chart = weightChart(weights.data ?? [], from, to);
+  const points = chart?.points ?? [];
+  const pickedIndex = points.findIndex((p) => p.localDate === picked);
+  // The latest weighing until the person taps another point.
+  const index = pickedIndex >= 0 ? pickedIndex : points.length - 1;
+  const current = points[index];
+  const first = points[0];
+  const last = points[points.length - 1];
+  const kg = (value: number) => formatNum(value, 1);
+  const day = (date: string) => formatShortDay(date, i18n.language);
+
+  if (weights.isPending) return null;
+  return (
+    <Card>
+      {chart && first && last && current ? (
+        <>
+          <View
+            accessible
+            accessibilityLabel={`${t('stats.weightTitle')}: ${t('profile.current', { value: kg(last.weightKg) })}`}
+          >
+            <AppText variant="caption">{t('stats.weightTitle')}</AppText>
+            <AppText variant="big">{t('profile.current', { value: kg(last.weightKg) })}</AppText>
+          </View>
+          <AppText variant="muted">
+            {t('stats.weightChange', { change: formatChange(chart.change) })}
+          </AppText>
+          <LineChart
+            testID="weight-chart"
+            points={points}
+            grid={chart.ticks.map((tick, i) => ({
+              y: i / (chart.ticks.length - 1),
+              label: kg(tick),
+            }))}
+            selected={index}
+            onSelect={(i) => setPicked(points[i]?.localDate ?? null)}
+            accessibilityLabel={t('stats.weightChartLabel', {
+              first: kg(first.weightKg),
+              firstDay: day(first.localDate),
+              last: kg(last.weightKg),
+              lastDay: day(last.localDate),
+              min: kg(Math.min(...points.map((p) => p.weightKg))),
+              max: kg(Math.max(...points.map((p) => p.weightKg))),
+            })}
+          />
+          <AppText variant="caption" accessibilityLiveRegion="polite">
+            {t('stats.weightPoint', { day: day(current.localDate), value: kg(current.weightKg) })}
+          </AppText>
+        </>
+      ) : (
+        <>
+          <AppText variant="caption">{t('stats.weightTitle')}</AppText>
+          <AppText variant="muted">{t('stats.weightNotEnough')}</AppText>
+        </>
+      )}
+      <Button
+        variant="ghost"
+        title={t('stats.weightLog')}
+        onPress={() => router.push('/profile')}
+        style={styles.start}
+      />
+    </Card>
+  );
+}
+
+/**
  * One horizontal bar per day, newest first, on a shared scale with a mark at the target.
  * Each row is also the day's line in a table (date and number), so nothing relies on the bar.
  */
@@ -210,6 +286,7 @@ const BAR = 8;
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 40 },
   spinner: { marginVertical: 24 },
+  start: { alignSelf: 'flex-start' },
   macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
   days: { gap: 0, paddingVertical: 6 },
   day: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
