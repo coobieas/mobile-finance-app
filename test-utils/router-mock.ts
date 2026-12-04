@@ -14,6 +14,7 @@ export function routerMock() {
       replace: jest.fn(),
       back: jest.fn(),
       dismissTo: jest.fn(),
+      dismissAll: jest.fn(),
       canGoBack: jest.fn(() => false),
     },
     useLocalSearchParams: jest.fn(() => ({})),

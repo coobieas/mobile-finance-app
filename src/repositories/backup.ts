@@ -1,0 +1,220 @@
+import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
+
+import {
+  diaryEntries,
+  favorites,
+  foodPortions,
+  foods,
+  profiles,
+  recipeItems,
+  weightLogs,
+} from '@/db/schema';
+import {
+  BACKUP_APP,
+  BACKUP_FORMAT,
+  emptySummary,
+  type Backup,
+  type BackupData,
+  type RestoreSummary,
+} from '@/features/backup/model';
+import { nowIso } from '@/lib/id';
+
+import type { Db } from './types';
+
+/** Everything the person entered or saved, deleted rows included, so deletions carry over. */
+export async function exportBackup(
+  db: Db,
+  userId: string,
+  now: Date = new Date(),
+): Promise<Backup> {
+  const ownFoods = db.select({ id: foods.id }).from(foods).where(eq(foods.userId, userId));
+  const data: BackupData = {
+    profiles: await db.select().from(profiles).where(eq(profiles.userId, userId)).all(),
+    weightLogs: await db.select().from(weightLogs).where(eq(weightLogs.userId, userId)).all(),
+    foods: await db.select().from(foods).where(eq(foods.userId, userId)).all(),
+    foodPortions: await db
+      .select()
+      .from(foodPortions)
+      .where(inArray(foodPortions.foodId, ownFoods))
+      .all(),
+    recipeItems: await db
+      .select()
+      .from(recipeItems)
+      .where(inArray(recipeItems.recipeId, ownFoods))
+      .all(),
+    diaryEntries: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, userId)).all(),
+    favorites: await db.select().from(favorites).where(eq(favorites.userId, userId)).all(),
+  };
+  return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
+}
+
+const newer = (a: { updatedAt: string }, b: { updatedAt: string }) => a.updatedAt > b.updatedAt;
+
+/**
+ * Merges a backup into this device's data, in one transaction. Rows are matched by id and the
+ * more recently updated version wins, the rule a cloud sync will use too. Rows that are unique
+ * per person in practice are matched by meaning instead: the profile, one weight per day, one
+ * favorite per food, and Open Food Facts products by barcode (the device's copy is kept and
+ * the backup's references are pointed at it). Backup rows take this device's user id.
+ */
+export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSummary {
+  const summary = emptySummary();
+  const data = backup.data;
+
+  db.transaction((tx) => {
+    // Products: Open Food Facts copies of a product this device already has are not
+    // duplicated; references to them move to the device's copy.
+    const foodIdMap = new Map<string, string>();
+    for (const row of data.foods) {
+      const food = { ...row, userId };
+      const local = tx.select().from(foods).where(eq(foods.id, food.id)).get();
+      if (!local && food.source === 'off' && food.barcode && !food.deletedAt) {
+        const twin = tx
+          .select({ id: foods.id })
+          .from(foods)
+          .where(
+            and(
+              eq(foods.userId, userId),
+              eq(foods.barcode, food.barcode),
+              isNull(foods.deletedAt),
+              ne(foods.id, food.id),
+            ),
+          )
+          .get();
+        if (twin) {
+          foodIdMap.set(food.id, twin.id);
+          continue;
+        }
+      }
+      if (!local) {
+        tx.insert(foods).values(food).run();
+        summary.foods++;
+      } else if (newer(food, local)) {
+        tx.update(foods).set(food).where(eq(foods.id, food.id)).run();
+        summary.foods++;
+      }
+    }
+    const mapRef = (ref: string | null) => {
+      if (!ref?.startsWith('food:')) return ref;
+      const target = foodIdMap.get(ref.slice('food:'.length));
+      return target ? `food:${target}` : ref;
+    };
+
+    for (const portion of data.foodPortions) {
+      if (foodIdMap.has(portion.foodId)) continue; // the device's copy keeps its own portions
+      upsertById(tx, foodPortions, portion);
+    }
+    for (const item of data.recipeItems) {
+      upsertById(tx, recipeItems, { ...item, foodRef: mapRef(item.foodRef) ?? item.foodRef });
+    }
+
+    for (const row of data.diaryEntries) {
+      if (upsertById(tx, diaryEntries, { ...row, userId, foodRef: mapRef(row.foodRef) })) {
+        summary.entries++;
+      }
+    }
+
+    // One profile per person: the newer one wins, under this device's row id.
+    const profile = [...data.profiles].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (profile) {
+      const local = tx.select().from(profiles).where(eq(profiles.userId, userId)).get();
+      if (!local) {
+        tx.insert(profiles)
+          .values({ ...profile, userId })
+          .run();
+        summary.profile = true;
+      } else if (newer(profile, local)) {
+        const { id: _id, createdAt: _created, ...fields } = profile;
+        tx.update(profiles)
+          .set({ ...fields, userId })
+          .where(eq(profiles.id, local.id))
+          .run();
+        summary.profile = true;
+      }
+    }
+
+    // One weight per day.
+    for (const row of data.weightLogs) {
+      const weight = { ...row, userId };
+      const sameDay = weight.deletedAt
+        ? undefined
+        : tx
+            .select()
+            .from(weightLogs)
+            .where(
+              and(
+                eq(weightLogs.userId, userId),
+                eq(weightLogs.localDate, weight.localDate),
+                isNull(weightLogs.deletedAt),
+                ne(weightLogs.id, weight.id),
+              ),
+            )
+            .get();
+      if (sameDay) {
+        if (newer(weight, sameDay)) {
+          tx.update(weightLogs)
+            .set({ weightKg: weight.weightKg, updatedAt: weight.updatedAt })
+            .where(eq(weightLogs.id, sameDay.id))
+            .run();
+          summary.weights++;
+        }
+      } else if (upsertById(tx, weightLogs, weight)) {
+        summary.weights++;
+      }
+    }
+
+    // One favorite per food.
+    for (const row of data.favorites) {
+      const favorite = { ...row, userId, foodRef: mapRef(row.foodRef) ?? row.foodRef };
+      const same = tx
+        .select()
+        .from(favorites)
+        .where(
+          and(
+            eq(favorites.userId, userId),
+            eq(favorites.foodRef, favorite.foodRef),
+            ne(favorites.id, favorite.id),
+          ),
+        )
+        .get();
+      if (same) {
+        if (newer(favorite, same)) {
+          const { id: _id, createdAt: _created, ...fields } = favorite;
+          tx.update(favorites).set(fields).where(eq(favorites.id, same.id)).run();
+          summary.favorites++;
+        }
+      } else if (upsertById(tx, favorites, favorite)) {
+        summary.favorites++;
+      }
+    }
+  });
+  return summary;
+}
+
+type IdTable =
+  | typeof foodPortions
+  | typeof recipeItems
+  | typeof diaryEntries
+  | typeof weightLogs
+  | typeof favorites;
+
+/** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
+function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {
+  const insert = row as T['$inferInsert'] & { id: string; updatedAt: string };
+  const local = db
+    .select({ updatedAt: table.updatedAt })
+    .from(table)
+    .where(eq(table.id, insert.id))
+    .get();
+  if (!local) {
+    db.insert(table).values(insert).run();
+    return true;
+  }
+  if (!newer(insert, local)) return false;
+  db.update(table)
+    .set(insert as SQLiteUpdateSetSource<T>)
+    .where(eq(table.id, insert.id))
+    .run();
+  return true;
+}
