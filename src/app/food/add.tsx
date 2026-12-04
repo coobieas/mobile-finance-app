@@ -8,9 +8,9 @@ import { defaultGrams, entryName, type FoodDetails } from '@/features/food/model
 import { PortionForm } from '@/features/food/PortionForm';
 import { defaultMealFor, parseNumber } from '@/lib/format';
 import { isLocalDate, toLocalDate } from '@/lib/local-date';
-import { Button, CenterMessage } from '@/ui/primitives';
+import { AppText, Button, CenterMessage } from '@/ui/primitives';
 
-type Params = { ref?: string; meal?: string; date?: string; grams?: string };
+type Params = { ref?: string; meal?: string; date?: string; grams?: string; method?: string };
 
 export default function AddFoodScreen() {
   const { t } = useTranslation();
@@ -50,24 +50,29 @@ function AddFood({ details, params }: { details: FoodDetails; params: Params }) 
             protein: v.protein,
             fat: v.fat,
             carbs: v.carbs,
-            method: 'search',
+            method: params.method === 'barcode' ? 'barcode' : 'search',
           },
           { onSuccess: () => router.dismissTo('/') },
         )
       }
       footer={
-        details.foodId ? (
-          <Button
-            variant="ghost"
-            title={t('food.edit')}
-            onPress={() =>
-              router.push({
-                pathname: details.isRecipe ? '/recipe/edit' : '/food/edit',
-                params: { id: details.foodId! },
-              })
-            }
-          />
-        ) : null
+        <>
+          {details.foodId ? (
+            <Button
+              variant="ghost"
+              title={t('food.edit')}
+              onPress={() =>
+                router.push({
+                  pathname: details.isRecipe ? '/recipe/edit' : '/food/edit',
+                  params: { id: details.foodId! },
+                })
+              }
+            />
+          ) : null}
+          {details.fromOff ? (
+            <AppText variant="caption">{t('search.offAttribution')}</AppText>
+          ) : null}
+        </>
       }
     />
   );

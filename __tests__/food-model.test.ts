@@ -12,6 +12,7 @@ const details: FoodDetails = {
   ref: 'food:1',
   foodId: '1',
   isRecipe: false,
+  fromOff: false,
   name: 'Творог',
   brand: 'Простоквашино',
   per100: { kcal100: 121, protein100: 17, fat100: 5, carbs100: 1.8 },

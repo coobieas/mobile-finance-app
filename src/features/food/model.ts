@@ -11,6 +11,8 @@ export interface FoodDetails {
   foodId: string | null;
   /** Recipes are edited in the recipe editor, other foods in the food editor. */
   isRecipe: boolean;
+  /** Data from Open Food Facts, which must be credited (ODbL) wherever it is shown. */
+  fromOff: boolean;
   name: string;
   brand: string | null;
   per100: Per100;
@@ -22,6 +24,7 @@ export function detailsFromFood(food: Food, portions: FoodPortion[]): FoodDetail
     ref: `food:${food.id}`,
     foodId: food.userId ? food.id : null,
     isRecipe: food.source === 'recipe',
+    fromOff: food.source === 'off',
     name: food.name,
     brand: food.brand,
     per100: {

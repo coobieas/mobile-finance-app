@@ -12,6 +12,7 @@ import {
   type FoodDraft,
   type FoodField,
 } from '@/features/food/model';
+import { normalizeBarcode } from '@/lib/barcode';
 import { formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
 import { Field } from '@/ui/form';
@@ -19,7 +20,14 @@ import { SectionTitle } from '@/ui/list';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
-type Params = { id?: string; name?: string; meal?: string; date?: string };
+type Params = {
+  id?: string;
+  name?: string;
+  meal?: string;
+  date?: string;
+  /** Set when the food is created for a scanned barcode nobody knew, so the next scan finds it. */
+  barcode?: string;
+};
 
 export default function FoodEditScreen() {
   const { t } = useTranslation();
@@ -45,6 +53,7 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
   const result = validateFood(draft);
   const mismatch = foodMacroMismatch(draft);
   const isNew = !params.id;
+  const barcode = (isNew && params.barcode && normalizeBarcode(params.barcode)) || null;
   // Opened from search while adding to a meal: continue to the portion screen after saving.
   const addingToMeal = isNew && !!params.meal;
 
@@ -61,14 +70,20 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
       setShowErrors(true);
       return;
     }
+    const food = isNew && barcode ? { ...result.value.food, barcode } : result.value.food;
     save.mutate(
-      { id: params.id, ...result.value },
+      { id: params.id, food, portions: result.value.portions },
       {
         onSuccess: (id) => {
           if (addingToMeal) {
             router.replace({
               pathname: '/food/add',
-              params: { ref: userFoodRef(id), meal: params.meal, date: params.date ?? '' },
+              params: {
+                ref: userFoodRef(id),
+                meal: params.meal,
+                date: params.date ?? '',
+                ...(barcode ? { method: 'barcode' } : {}),
+              },
             });
           } else {
             router.back();
@@ -105,6 +120,7 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
         autoCapitalize="sentences"
       />
       <Field label={t('food.brand')} value={draft.brand} onChangeText={(brand) => set({ brand })} />
+      {barcode ? <AppText variant="caption">{t('food.barcode', { barcode })}</AppText> : null}
 
       <SectionTitle>{t('food.nutritionPer100')}</SectionTitle>
       <Field

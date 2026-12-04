@@ -19,6 +19,7 @@ import {
   createFood,
   deleteFood,
   getFood,
+  getUserFoodByBarcode,
   listPortions,
   saveOffProduct,
   searchUserFoods,
@@ -299,6 +300,31 @@ export function useSaveOffProduct() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.foodAll }),
+      ]),
+  });
+}
+
+/**
+ * Finds the food for a scanned barcode: the person's own foods first (works offline and
+ * spends no Open Food Facts requests), then Open Food Facts, caching what it returns.
+ * Resolves to the food id; Open Food Facts failures reject with OffRequestError.
+ */
+export function useBarcodeLookup() {
+  const db = useDb();
+  const userId = useUserId();
+  const client = useOffClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ barcode, fallbackName }: { barcode: string; fallbackName: string }) => {
+      const own = await getUserFoodByBarcode(db, userId, barcode);
+      if (own) return own.id;
+      const product = await client.getProduct(barcode);
+      return (await saveOffProduct(db, userId, product, fallbackName)).id;
+    },
+    onSuccess: (id) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
       ]),
   });
 }

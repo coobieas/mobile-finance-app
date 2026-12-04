@@ -5,8 +5,16 @@ import { Alert } from 'react-native';
 import AddFoodScreen from '@/app/food/add';
 import FoodEditScreen from '@/app/food/edit';
 import FoodSearchScreen from '@/app/food/search';
+import { toLocalDate } from '@/lib/local-date';
 import { addEntry, listEntriesByDate } from '@/repositories/diary';
-import { createFood, getFood, listPortions, searchUserFoods } from '@/repositories/foods';
+import {
+  createFood,
+  getFood,
+  getUserFoodByBarcode,
+  listPortions,
+  saveOffProduct,
+  searchUserFoods,
+} from '@/repositories/foods';
 import type { Db } from '@/repositories/types';
 import { OffRequestError, type OffClient } from '@/services/off/client';
 import type { OffProduct } from '@/services/off/parse';
@@ -106,6 +114,16 @@ describe('FoodSearchScreen', () => {
     });
   });
 
+  it('opens the barcode scanner for the same meal', async () => {
+    params.mockReturnValue({ meal: 'dinner', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+    await fireEvent.press(screen.getByText('Сканировать штрихкод'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/scan',
+      params: { meal: 'dinner', date: '2026-12-03' },
+    });
+  });
+
   it('offers to create a food named after the query when nothing is found', async () => {
     params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
     await renderWithApp(<FoodSearchScreen />, db);
@@ -192,6 +210,7 @@ describe('AddFoodScreen', () => {
 
     // The first portion is suggested: 150 g → 165 kcal.
     expect(await screen.findByTestId('portion-kcal')).toHaveTextContent('165 ккал');
+    expect(screen.queryByText(/лицензия ODbL/)).toBeNull(); // own food, nothing to credit
     await fireEvent.press(screen.getByText('100 г'));
     expect(screen.getByTestId('portion-kcal')).toHaveTextContent('110 ккал');
     await fireEvent.changeText(screen.getByLabelText('Вес, г'), '200');
@@ -216,6 +235,32 @@ describe('AddFoodScreen', () => {
     params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch', grams: '250' });
     await renderWithApp(<AddFoodScreen />, db);
     expect((await screen.findByLabelText('Вес, г')).props.value).toBe('250');
+  });
+
+  it('logs a scanned product as a barcode entry and credits Open Food Facts', async () => {
+    const food = await saveOffProduct(
+      db,
+      TEST_USER,
+      {
+        barcode: '3017624010701',
+        name: 'Nutella',
+        brand: 'Ferrero',
+        per100: { kcal100: 539, protein100: 6.3, fat100: 30.9, carbs100: 57.5 },
+        isLiquid: false,
+        incomplete: false,
+        portions: [],
+      },
+      'Товар',
+    );
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'snack', method: 'barcode' });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    expect(await screen.findByText(/лицензия ODbL/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Вес, г'), '20');
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    const [saved] = await listEntriesByDate(db, TEST_USER, toLocalDate());
+    expect(saved).toMatchObject({ name: 'Nutella, Ferrero', grams: 20, method: 'barcode' });
   });
 
   it('says so when the food is gone', async () => {
@@ -247,6 +292,24 @@ describe('FoodEditScreen', () => {
     expect(router.replace).toHaveBeenCalledWith({
       pathname: '/food/add',
       params: { ref: `food:${food.id}`, meal: 'breakfast', date: '2026-12-03' },
+    });
+  });
+
+  it('keeps the barcode of a scanned product nobody knew', async () => {
+    params.mockReturnValue({ barcode: '4607001771777', meal: 'snack', date: '2026-12-03' });
+    await renderWithApp(<FoodEditScreen />, db);
+
+    expect(await screen.findByText('Штрихкод: 4607001771777')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Название'), 'Сырок');
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '407');
+    await fireEvent.press(screen.getByText('Сохранить и выбрать порцию'));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const food = await getUserFoodByBarcode(db, TEST_USER, '4607001771777');
+    expect(food).toMatchObject({ name: 'Сырок', source: 'user' });
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/food/add',
+      params: { ref: `food:${food!.id}`, meal: 'snack', date: '2026-12-03', method: 'barcode' },
     });
   });
 
