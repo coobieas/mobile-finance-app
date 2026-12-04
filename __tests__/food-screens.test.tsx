@@ -18,6 +18,7 @@ import {
 } from '@/repositories/foods';
 import type { Db } from '@/repositories/types';
 import { OffRequestError, type OffClient } from '@/services/off/client';
+import { createPhotoClient } from '@/services/photo/client';
 import type { OffProduct } from '@/services/off/parse';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
@@ -49,6 +50,22 @@ describe('FoodSearchScreen', () => {
     params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
     await renderWithApp(<FoodSearchScreen />, db);
     expect(await screen.findByText(/Здесь появятся продукты/)).toBeTruthy();
+  });
+
+  it('opens the photo screen, or leaves it out when no recognition server is set up', async () => {
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    const { unmount } = await renderWithApp(<FoodSearchScreen />, db);
+    await fireEvent.press(await screen.findByText('Фото еды'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/photo',
+      params: { meal: 'lunch', date: '2026-12-03' },
+    });
+    await unmount();
+
+    const offline = createPhotoClient({ endpoint: '' });
+    await renderWithApp(<FoodSearchScreen />, db, undefined, offline);
+    expect(await screen.findByText('Ввести вручную')).toBeTruthy();
+    expect(screen.queryByText('Фото еды')).toBeNull();
   });
 
   it('lists recent items and own foods, and filters them by the query', async () => {
