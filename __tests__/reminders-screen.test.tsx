@@ -10,6 +10,7 @@ import { addEntry } from '@/repositories/diary';
 import { getMeta, setMeta } from '@/repositories/meta';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { setWeightForDay } from '@/repositories/weight';
 
 import {
   notifications,
@@ -88,7 +89,51 @@ describe('RemindersScreen', () => {
         dinner: { on: true, time: '19:00' },
         snack: { on: true, time: '17:00' },
       },
+      weigh: DEFAULT_REMINDERS.weigh,
     });
+  });
+
+  it('saves a weigh-in reminder on its own, with its time and day', async () => {
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: true, canAskAgain: true },
+    );
+    await renderWithApp(<RemindersScreen />, db);
+    const weigh = await screen.findByRole('switch', { name: 'Напоминать взвеситься' });
+    expect(weigh).toHaveProp('value', false);
+    expect(screen.queryByLabelText('Время напоминания о взвешивании')).toBeNull();
+
+    await fireEvent(weigh, 'valueChange', true);
+    expect(screen.getByRole('radio', { name: 'Понедельник' })).toHaveProp('accessibilityState', {
+      checked: true,
+    });
+    await fireEvent.changeText(screen.getByLabelText('Время напоминания о взвешивании'), '730');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Воскресенье' }));
+    expect(screen.getByRole('radio', { name: 'Воскресенье' })).toHaveProp('accessibilityState', {
+      checked: true,
+    });
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(notifications.permission.granted).toBe(true);
+    expect(await stored()).toMatchObject({
+      enabled: false,
+      weigh: { on: true, time: '07:30', day: '0' },
+    });
+  });
+
+  it('points out a weigh-in time it cannot read', async () => {
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать взвеситься' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время напоминания о взвешивании'), '');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    expect(await screen.findByText('Укажите время, например 09:00.')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    expect(await stored()).toBeNull();
   });
 
   it('points out a time it cannot read and saves nothing', async () => {
@@ -236,6 +281,31 @@ describe('ReminderSync', () => {
     await waitFor(() => expect(ids()).not.toContain('meal-lunch-2026-12-03'));
     expect(ids()).toContain('meal-lunch-2026-12-04');
     await view.unmount();
+  });
+
+  it('plans the weigh-in and leaves out today once the weight is logged', async () => {
+    await setMeta(
+      db,
+      REMINDERS_META_KEY,
+      JSON.stringify({ ...DEFAULT_REMINDERS, weigh: { on: true, time: '20:00', day: 'daily' } }),
+    );
+    const first = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).toContain('weigh-2026-12-03'));
+    expect(ids()).toHaveLength(7);
+    expect(notifications.scheduled[0].content).toMatchObject({ title: 'Взвешивание' });
+    await first.unmount();
+
+    await setWeightForDay(db, TEST_USER, 71.4, '2026-12-03');
+    const view = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).not.toContain('weigh-2026-12-03'));
+    expect(ids()).toContain('weigh-2026-12-04');
+    await view.unmount();
+  });
+
+  it('opens the profile for a tapped weigh-in reminder', async () => {
+    setLastResponse(tapResponse('weigh-2026-12-03', { weigh: true, date: '2026-12-03' }));
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/profile'));
   });
 
   it('opens food search for the meal of a tapped reminder', async () => {

@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import type { PlannedReminder } from '@/features/reminders/model';
 import {
   getReminderPermission,
+  isWeighTap,
   reminderTarget,
   requestReminderPermission,
   scheduleReminders,
@@ -25,14 +26,18 @@ const texts: ReminderTexts = {
   title: (meal) =>
     ({ breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' })[meal],
   body: 'Запишите, что вы съели.',
+  weighTitle: 'Взвешивание',
+  weighBody: 'Пора взвеситься.',
 };
 const lunch: PlannedReminder = {
+  kind: 'meal',
   id: 'meal-lunch-2026-12-04',
   meal: 'lunch',
   localDate: '2026-12-04',
   at: new Date(2026, 11, 4, 13, 30),
 };
 const dinner: PlannedReminder = {
+  kind: 'meal',
   id: 'meal-dinner-2026-12-04',
   meal: 'dinner',
   localDate: '2026-12-04',
@@ -60,6 +65,28 @@ describe('scheduleReminders', () => {
       },
       trigger: { type: 'date', date: lunch.at, channelId: 'meal-reminders' },
     });
+  });
+
+  it('schedules a weigh-in reminder with its own text, and replaces it too', async () => {
+    const weigh: PlannedReminder = {
+      kind: 'weigh',
+      id: 'weigh-2026-12-07',
+      localDate: '2026-12-07',
+      at: new Date(2026, 11, 7, 8, 0),
+    };
+    notifications.scheduled = [otherApp];
+    await scheduleReminders([lunch, weigh], texts);
+    expect(notifications.scheduled.at(-1)).toEqual({
+      identifier: 'weigh-2026-12-07',
+      content: {
+        title: 'Взвешивание',
+        body: 'Пора взвеситься.',
+        data: { weigh: true, date: '2026-12-07' },
+      },
+      trigger: { type: 'date', date: weigh.at, channelId: 'meal-reminders' },
+    });
+    await scheduleReminders([lunch], texts);
+    expect(ids()).toEqual(['something-else', 'meal-lunch-2026-12-04']);
   });
 
   it('replaces only its own reminders', async () => {
@@ -144,5 +171,14 @@ describe('reminderTarget', () => {
       reminderTarget(tapResponse('meal-x', { meal: 'brunch', date: '2026-12-04' })),
     ).toBeNull();
     expect(reminderTarget(tapResponse('meal-x', { meal: 'lunch', date: 'tomorrow' }))).toBeNull();
+  });
+});
+
+describe('isWeighTap', () => {
+  it('knows a tapped weigh-in reminder and nothing else', () => {
+    expect(isWeighTap(tapResponse('weigh-2026-12-07', { weigh: true }))).toBe(true);
+    expect(isWeighTap(tapResponse('weigh-2026-12-07', { weigh: true }, 'dismiss'))).toBe(false);
+    expect(isWeighTap(tapResponse('meal-lunch-2026-12-04', {}))).toBe(false);
+    expect(isWeighTap(null)).toBe(false);
   });
 });

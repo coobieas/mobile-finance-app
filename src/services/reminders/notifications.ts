@@ -17,9 +17,13 @@ import { mealValues, type Meal } from '@/db/schema';
 import type { PlannedReminder } from '@/features/reminders/model';
 import { isLocalDate, type LocalDate } from '@/lib/local-date';
 
+/** One channel for meal and weigh-in reminders; the id stays from when it held only meals. */
 const CHANNEL = 'meal-reminders';
-/** Identifiers of this feature's notifications start with it (see planReminders). */
+/** Identifiers of this feature's notifications start with these (see planReminders). */
 const PREFIX = 'meal-';
+const WEIGH_PREFIX = 'weigh-';
+const isOwn = (identifier: string) =>
+  identifier.startsWith(PREFIX) || identifier.startsWith(WEIGH_PREFIX);
 
 export type ReminderPermission = 'granted' | 'denied' | 'blocked';
 
@@ -44,12 +48,14 @@ export interface ReminderTexts {
   channelName: string;
   title: (meal: Meal) => string;
   body: string;
+  weighTitle: string;
+  weighBody: string;
 }
 
 let queue: Promise<void> = Promise.resolve();
 
 /**
- * Replaces the scheduled meal reminders with the planned ones. Without permission it only
+ * Replaces the scheduled meal and weigh-in reminders with the planned ones. Without permission it only
  * clears them; it never asks, so it is safe to run at every start. Calls run one after
  * another, so a quick second call cannot interleave with the first and leave stale ones.
  */
@@ -63,7 +69,7 @@ async function replaceReminders(planned: PlannedReminder[], texts: ReminderTexts
   const scheduled = await getAllScheduledNotificationsAsync();
   await Promise.all(
     scheduled
-      .filter((request) => request.identifier.startsWith(PREFIX))
+      .filter((request) => isOwn(request.identifier))
       .map((request) => cancelScheduledNotificationAsync(request.identifier)),
   );
   if (planned.length === 0) return;
@@ -78,11 +84,18 @@ async function replaceReminders(planned: PlannedReminder[], texts: ReminderTexts
   for (const reminder of planned) {
     await scheduleNotificationAsync({
       identifier: reminder.id,
-      content: {
-        title: texts.title(reminder.meal),
-        body: texts.body,
-        data: { meal: reminder.meal, date: reminder.localDate },
-      },
+      content:
+        reminder.kind === 'meal'
+          ? {
+              title: texts.title(reminder.meal),
+              body: texts.body,
+              data: { meal: reminder.meal, date: reminder.localDate },
+            }
+          : {
+              title: texts.weighTitle,
+              body: texts.weighBody,
+              data: { weigh: true, date: reminder.localDate },
+            },
       trigger: {
         type: SchedulableTriggerInputTypes.DATE,
         date: reminder.at,
@@ -106,4 +119,12 @@ export function reminderTarget(
   if (typeof meal !== 'string' || !(mealValues as readonly string[]).includes(meal)) return null;
   if (typeof date !== 'string' || !isLocalDate(date)) return null;
   return { meal: meal as Meal, date };
+}
+
+/** Whether the person tapped a weigh-in reminder (it opens the profile, where weight is logged). */
+export function isWeighTap(response: NotificationResponse | null | undefined): boolean {
+  return (
+    response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
+    response.notification.request.identifier.startsWith(WEIGH_PREFIX)
+  );
 }

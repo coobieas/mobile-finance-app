@@ -8,7 +8,9 @@ import {
   parseTime,
   planReminders,
   REMINDER_DAYS,
+  weighTimeInvalid,
   type ReminderSettings,
+  type WeighReminder,
 } from '@/features/reminders/model';
 
 const on: ReminderSettings = { ...DEFAULT_REMINDERS, enabled: true };
@@ -62,6 +64,7 @@ describe('times', () => {
 
   it('normalizes readable times before saving', () => {
     const settings = normalizeReminders({
+      ...DEFAULT_REMINDERS,
       enabled: true,
       meals: { ...DEFAULT_REMINDERS.meals, breakfast: { on: true, time: '8' } },
     });
@@ -78,6 +81,7 @@ describe('parseReminderSettings', () => {
 
   it('reads what was saved', () => {
     const saved = normalizeReminders({
+      ...DEFAULT_REMINDERS,
       enabled: true,
       meals: { ...DEFAULT_REMINDERS.meals, snack: { on: true, time: '17:00' } },
     });
@@ -101,10 +105,8 @@ describe('planReminders', () => {
   it('plans each switched-on meal for a week from today, in local time', () => {
     const planned = planReminders(on, morning, new Set());
     // Today's breakfast at 09:00 has passed; snack is off by default.
-    expect(planned.filter((r) => r.localDate === '2026-12-03').map((r) => r.meal)).toEqual([
-      'lunch',
-      'dinner',
-    ]);
+    const today = planned.filter((r) => r.localDate === '2026-12-03');
+    expect(today.map((r) => r.kind === 'meal' && r.meal)).toEqual(['lunch', 'dinner']);
     expect(planned).toHaveLength(2 + 3 * (REMINDER_DAYS - 1));
     expect(planned.at(-1)).toMatchObject({ localDate: '2026-12-09', meal: 'dinner' });
 
@@ -124,6 +126,7 @@ describe('planReminders', () => {
 
   it('crosses month ends and leaves out meals that are off or have no valid time', () => {
     const settings: ReminderSettings = {
+      ...DEFAULT_REMINDERS,
       enabled: true,
       meals: {
         breakfast: { on: false, time: '08:00' },
@@ -148,5 +151,59 @@ describe('planReminders', () => {
       'meal-dinner-2027-01-04',
       'meal-snack-2027-01-04',
     ]);
+  });
+});
+
+describe('weigh-in reminder', () => {
+  const weighOn = (change: Partial<WeighReminder>): ReminderSettings => ({
+    ...DEFAULT_REMINDERS,
+    weigh: { ...DEFAULT_REMINDERS.weigh, on: true, ...change },
+  });
+
+  it('is off at first, and its switch is apart from the meal reminders', () => {
+    expect(DEFAULT_REMINDERS.weigh).toEqual({ on: false, time: '08:00', day: '1' });
+    // 3 December 2026 is a Thursday, so the next Monday is the 7th.
+    expect(planReminders(weighOn({ time: '7:30' }), morning, new Set())).toEqual([
+      {
+        kind: 'weigh',
+        id: 'weigh-2026-12-07',
+        localDate: '2026-12-07',
+        at: new Date(2026, 11, 7, 7, 30),
+      },
+    ]);
+    const thursday = (time: string) =>
+      planReminders({ ...weighOn({ day: '4', time }), enabled: true }, morning, new Set());
+    const both = thursday('20:00');
+    expect(both.filter((r) => r.kind === 'weigh').map((r) => r.id)).toEqual(['weigh-2026-12-03']);
+    // Today's time has passed and next Thursday is past the week ahead: opening the app on
+    // any day until then schedules it.
+    expect(thursday('08:00').filter((r) => r.kind === 'weigh')).toEqual([]);
+    expect(both.filter((r) => r.kind === 'meal')).toHaveLength(2 + 3 * (REMINDER_DAYS - 1));
+  });
+
+  it('can remind every day, and skips today once weighed or past the time', () => {
+    const evening = weighOn({ day: 'daily', time: '20:00' });
+    const ids = (weighed: boolean, settings = evening) =>
+      planReminders(settings, morning, new Set(), weighed).map((r) => r.id);
+    expect(ids(false)).toHaveLength(REMINDER_DAYS);
+    expect(ids(false)[0]).toBe('weigh-2026-12-03');
+    expect(ids(true)[0]).toBe('weigh-2026-12-04');
+    expect(ids(false, weighOn({ day: 'daily', time: '08:00' }))[0]).toBe('weigh-2026-12-04');
+    expect(ids(false, weighOn({ day: 'daily', time: 'утром' }))).toEqual([]);
+  });
+
+  it('is read, written as HH:MM and checked like the meal times', () => {
+    const saved = { ...DEFAULT_REMINDERS, weigh: { on: true, time: '7:05', day: '0' } };
+    expect(parseReminderSettings(JSON.stringify(saved)).weigh).toEqual(saved.weigh);
+    expect(normalizeReminders(saved as ReminderSettings).weigh.time).toBe('07:05');
+    // Settings saved before the weigh-in reminder existed, or with a day it does not know.
+    expect(parseReminderSettings(JSON.stringify({ enabled: true })).weigh).toEqual(
+      DEFAULT_REMINDERS.weigh,
+    );
+    expect(
+      parseReminderSettings(JSON.stringify({ weigh: { ...saved.weigh, day: 'sunday' } })).weigh,
+    ).toEqual(DEFAULT_REMINDERS.weigh);
+    expect(weighTimeInvalid({ on: true, time: '25:00', day: '1' })).toBe(true);
+    expect(weighTimeInvalid({ on: false, time: '25:00', day: '1' })).toBe(false);
   });
 });

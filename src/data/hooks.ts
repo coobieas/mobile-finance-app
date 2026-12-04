@@ -128,6 +128,8 @@ export const queryKeys = {
   recent: (userId: string, query: string) => ['diary', userId, 'recent', query] as const,
   dailyTotals: (userId: string, from: LocalDate, to: LocalDate) =>
     ['diary', userId, 'totals', from, to] as const,
+  entriesBetween: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['diary', userId, 'between', from, to] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   foodAll: ['food'] as const,
@@ -304,6 +306,17 @@ export function useDailyTotals(from: LocalDate, to: LocalDate) {
   return useQuery({
     queryKey: queryKeys.dailyTotals(userId, from, to),
     queryFn: () => listDailyTotals(db, userId, from, to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Every entry of the days from `from` to `to`, for the statistics; refreshed with the diary. */
+export function useEntriesBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.entriesBetween(userId, from, to),
+    queryFn: () => listEntriesBetween(db, userId, from, to),
     placeholderData: keepPreviousData,
   });
 }

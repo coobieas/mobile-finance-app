@@ -1,7 +1,16 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import {
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 
 import { useReminderSettings, useSaveReminderSettings } from '@/data/hooks';
 import { mealValues, type Meal } from '@/db/schema';
@@ -9,8 +18,11 @@ import {
   invalidTimes,
   maskTimeInput,
   normalizeReminders,
+  weighDayValues,
+  weighTimeInvalid,
   type MealReminder,
   type ReminderSettings,
+  type WeighReminder,
 } from '@/features/reminders/model';
 import {
   getReminderPermission,
@@ -21,7 +33,10 @@ import { Field } from '@/ui/form';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
-/** Meal reminders: on or off, and the time for each meal. Off until the person turns them on. */
+/**
+ * Meal reminders (on or off, and the time for each meal) and the weigh-in reminder (time, and
+ * every day or one weekday). Off until the person turns them on.
+ */
 export default function RemindersScreen() {
   const { t } = useTranslation();
   const settings = useReminderSettings();
@@ -60,14 +75,17 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
   const invalid = showErrors && draft.enabled ? invalidTimes(draft.meals) : [];
   const setMeal = (meal: Meal, change: Partial<MealReminder>) =>
     setDraft((d) => ({ ...d, meals: { ...d.meals, [meal]: { ...d.meals[meal], ...change } } }));
+  const setWeigh = (change: Partial<WeighReminder>) =>
+    setDraft((d) => ({ ...d, weigh: { ...d.weigh, ...change } }));
+  const weigh = draft.weigh;
 
   const submit = async () => {
     setProblem(null);
-    if (draft.enabled && invalidTimes(draft.meals).length > 0) {
+    if ((draft.enabled && invalidTimes(draft.meals).length > 0) || weighTimeInvalid(draft.weigh)) {
       setShowErrors(true);
       return;
     }
-    if (draft.enabled) {
+    if (draft.enabled || draft.weigh.on) {
       setAsking(true);
       let permission: ReminderPermission;
       try {
@@ -142,6 +160,59 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
         </Card>
       ) : null}
 
+      <Card style={styles.list}>
+        <View style={[styles.row, styles.weighRow]}>
+          <AppText style={styles.flex}>{t('reminders.weigh')}</AppText>
+          <Switch
+            accessibilityLabel={t('reminders.weigh')}
+            value={weigh.on}
+            onValueChange={(on) => setWeigh({ on })}
+            trackColor={{ true: c.primary }}
+          />
+        </View>
+        {weigh.on ? (
+          <View style={styles.weigh}>
+            <Field
+              label={t('reminders.time')}
+              accessibilityLabel={t('reminders.weighTimeLabel')}
+              value={weigh.time}
+              onChangeText={(text) => setWeigh({ time: maskTimeInput(text) })}
+              keyboardType="number-pad"
+              placeholder="08:00"
+              maxLength={5}
+              error={showErrors && weighTimeInvalid(weigh) ? t('reminders.timeInvalid') : null}
+            />
+            <AppText variant="caption">{t('reminders.weighDay')}</AppText>
+            <View style={styles.days} accessibilityRole="radiogroup">
+              {weighDayValues.map((day) => {
+                const selected = weigh.day === day;
+                return (
+                  <Pressable
+                    key={day}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t(`reminders.weighDayNames.${day}`)}
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => setWeigh({ day })}
+                    style={[
+                      styles.day,
+                      {
+                        borderColor: selected ? c.primary : c.border,
+                        backgroundColor: c.card,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: selected ? c.primary : c.text }}>
+                      {t(`reminders.weighDays.${day}`)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <AppText variant="caption">{t('reminders.weighHint')}</AppText>
+          </View>
+        ) : null}
+      </Card>
+
       <AppText variant="caption">{t('reminders.hint')}</AppText>
 
       {problem ? (
@@ -171,4 +242,16 @@ const styles = StyleSheet.create({
   list: { paddingVertical: 4, gap: 0 },
   meal: { gap: 8, paddingVertical: 10 },
   problem: { gap: 8 },
+  weighRow: { paddingVertical: 10 },
+  weigh: { gap: 8, paddingBottom: 12 },
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  day: {
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

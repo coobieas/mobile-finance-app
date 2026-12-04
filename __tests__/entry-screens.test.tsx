@@ -6,7 +6,11 @@ import EditEntryScreen from '@/app/entry/[id]';
 import NewEntryScreen from '@/app/entry/new';
 import { addEntry, getEntry, listEntriesByDate } from '@/repositories/diary';
 import { createFood, deleteFood } from '@/repositories/foods';
+import { diaryEntries } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import type { Db } from '@/repositories/types';
+import { toLocalDate } from '@/lib/local-date';
+import { useSession } from '@/stores/session';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
@@ -22,6 +26,7 @@ beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
   resetRouterMock();
+  useSession.setState({ selectedDate: null });
 });
 
 describe('NewEntryScreen', () => {
@@ -162,6 +167,24 @@ describe('EditEntryScreen', () => {
     expect(await getEntry(db, entry.id)).toBeNull();
   });
 
+  it('adds the entry from another day to today and shows today', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    useSession.getState().setSelectedDate('2026-12-01');
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.press(
+      await screen.findByLabelText('Добавить «Омлет» в сегодняшний дневник ещё раз'),
+    );
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const today = await listEntriesByDate(db, TEST_USER, toLocalDate());
+    expect(today).toHaveLength(1);
+    expect(today[0]).toMatchObject({ name: 'Омлет', kcal: 230, grams: 150, meal: 'breakfast' });
+    expect(today[0]?.id).not.toBe(entry.id);
+    expect(await getEntry(db, entry.id)).toMatchObject({ localDate: '2026-12-01' });
+    expect(useSession.getState().selectedDate).toBeNull();
+  });
+
   it('says so when the entry is gone', async () => {
     params.mockReturnValue({ id: 'missing' });
     await renderWithApp(<EditEntryScreen />, db);
@@ -219,6 +242,22 @@ describe('EditEntryScreen for an entry made from a food', () => {
 
     await fireEvent.press(await screen.findByText('Изменить числа вручную'));
     expect(screen.getByLabelText('Калории, ккал').props.value).toBe('165');
+  });
+
+  it('adds a portion eaten today once more', async () => {
+    const { entry } = await seed();
+    const today = toLocalDate();
+    await db.update(diaryEntries).set({ localDate: today }).where(eq(diaryEntries.id, entry.id));
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Добавить ещё раз'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const entries = await listEntriesByDate(db, TEST_USER, today);
+    expect(entries.map((e) => [e.name, e.grams, e.foodRef])).toEqual([
+      ['Гречка', 150, entry.foodRef],
+      ['Гречка', 150, entry.foodRef],
+    ]);
   });
 
   it('falls back to the manual form when the food was deleted', async () => {
