@@ -5,6 +5,7 @@ import { GLASS_ML, waterAmount } from '@/features/water/model';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import * as waterRepository from '@/repositories/water';
 import { addWater, listDailyWater, removeLastWater, waterForDay } from '@/repositories/water';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
@@ -86,6 +87,31 @@ describe('water on the diary', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Убрать последний стакан воды' }));
     expect(await screen.findByLabelText('Вода: 750 мл')).toBeTruthy();
     await waitFor(async () => expect(await waterForDay(db, TEST_USER, toLocalDate())).toBe(750));
+  });
+
+  it("shows no amount until the day's water has loaded", async () => {
+    await addWater(db, TEST_USER, toLocalDate(), 250);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const load = waterRepository.waterForDay;
+    const slow = jest.spyOn(waterRepository, 'waterForDay').mockImplementation(async (...args) => {
+      await gate;
+      return load(...args);
+    });
+    try {
+      await renderWithApp(<DiaryScreen />, db);
+      expect(await screen.findByLabelText('Вода')).toBeTruthy();
+      expect(screen.queryByLabelText('Вода: 0 мл')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Убрать последний стакан воды' })).toBeDisabled();
+
+      release();
+      expect(await screen.findByLabelText('Вода: 250 мл')).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Убрать последний стакан воды' }),
+      ).not.toBeDisabled();
+    } finally {
+      slow.mockRestore();
+    }
   });
 
   it('shows the water of the day that is open', async () => {

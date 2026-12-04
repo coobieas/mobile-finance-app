@@ -86,19 +86,24 @@ function WaterCard({ date }: { date: LocalDate }) {
   const remove = useRemoveLastWater();
   const ml = water.data ?? 0;
   const amount = waterAmount(ml);
-  const text = t(`water.${amount.unit}`, { value: amount.value });
+  // No amount until it is known: a "0" would be wrong for a moment.
+  const text = water.isSuccess ? t(`water.${amount.unit}`, { value: amount.value }) : null;
 
   return (
     <Card style={styles.water}>
-      <View accessible accessibilityLabel={t('water.label', { amount: text })} style={styles.flex}>
+      <View
+        accessible
+        accessibilityLabel={text ? t('water.label', { amount: text }) : t('water.title')}
+        style={styles.flex}
+      >
         <AppText variant="caption">{t('water.title')}</AppText>
-        <AppText variant="heading">{text}</AppText>
+        <AppText variant="heading">{text ?? '…'}</AppText>
       </View>
       <Button
         variant="secondary"
         title="−"
         accessibilityLabel={t('water.remove')}
-        disabled={ml === 0}
+        disabled={!water.isSuccess || ml === 0}
         loading={remove.isPending}
         onPress={() => remove.mutate(date)}
         style={styles.waterButton}
@@ -282,7 +287,7 @@ function MealSection({
           ]}
         >
           <View style={styles.entryText}>
-            <AppText numberOfLines={1}>{e.name}</AppText>
+            <AppText numberOfLines={2}>{e.name}</AppText>
             {e.grams != null ? (
               <AppText variant="caption">
                 {t('common.grams', { value: formatNum(e.grams) })}
