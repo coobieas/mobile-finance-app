@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import AddFoodScreen from '@/app/food/add';
+import FoodEditScreen from '@/app/food/edit';
 import FoodSearchScreen from '@/app/food/search';
 import RecipeEditScreen from '@/app/recipe/edit';
 import { createFood, deleteFood, listPortions } from '@/repositories/foods';
@@ -150,6 +151,26 @@ describe('recipes elsewhere', () => {
     params.mockReturnValue({});
     await renderWithApp(<FoodSearchScreen />, db);
     expect(await screen.findByText(/^Рецепт · на 100 г: 114 ккал/)).toBeTruthy();
+  });
+
+  it('follow an edit of an ingredient', async () => {
+    const id = await seedRecipe();
+    const [ingredient] = (await getRecipe(db, id))!.ingredients;
+    // Both screens stay mounted, as the portion screen does under the editor.
+    params.mockReturnValue({ ref: `food:${id}`, id: ingredient.food!.id });
+    await renderWithApp(
+      <>
+        <AddFoodScreen />
+        <FoodEditScreen />
+      </>,
+      db,
+    );
+    expect(await screen.findByTestId('portion-kcal')).toHaveTextContent('228 ккал');
+
+    await fireEvent.changeText(await screen.findByLabelText('Калории, ккал'), '313');
+    await fireEvent.press(screen.getByText('Сохранить продукт'));
+    // 313 × 2 / 6 = 104 kcal per 100 g, 208 kcal in a 200 g serving.
+    await waitFor(() => expect(screen.getByTestId('portion-kcal')).toHaveTextContent('208 ккал'));
   });
 
   it('open the recipe editor from the portion screen', async () => {

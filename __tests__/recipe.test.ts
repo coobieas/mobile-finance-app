@@ -8,8 +8,9 @@ import {
   validateRecipe,
   type RecipeDraft,
 } from '@/features/recipe/model';
-import { createFood, deleteFood } from '@/repositories/foods';
-import { getRecipe, saveRecipe } from '@/repositories/recipes';
+import type { FoodRef } from '@/lib/food-ref';
+import { createFood, deleteFood, getFood, updateFood } from '@/repositories/foods';
+import { getRecipe, refreshRecipesUsing, saveRecipe } from '@/repositories/recipes';
 import type { Db } from '@/repositories/types';
 
 import { createTestDb } from '../test-utils/test-db';
@@ -142,6 +143,37 @@ describe('recipes repository', () => {
     expect(updated?.ingredients).toHaveLength(1);
     expect(updated?.ingredients[0].food).toBeNull();
     expect(updated?.ingredients[0].item.grams).toBe(250);
+  });
+
+  it('recounts the recipes that use a food after the food changes', async () => {
+    const a = await createFood(db, 'u', { name: 'Гречка', brand: null, ...buckwheat });
+    const b = await createFood(db, 'u', { name: 'Масло', brand: null, ...butter });
+    const recipe = (items: { foodRef: FoodRef; grams: number }[]) =>
+      saveRecipe(db, 'u', { ...loadedInput(), items, yieldGrams: 600 });
+    const withBoth = await recipe([
+      { foodRef: `food:${a.id}`, grams: 200 },
+      { foodRef: `food:${b.id}`, grams: 20 },
+    ]);
+    const withoutA = await recipe([{ foodRef: `food:${b.id}`, grams: 20 }]);
+    await deleteFood(db, b.id); // still part of the dish, with its last values
+
+    await updateFood(db, a.id, { name: 'Гречка', brand: null, ...buckwheat, kcal100: 313 }, []);
+    expect(await refreshRecipesUsing(db, a.id)).toEqual([withBoth]);
+    // (313 × 2 + 748 × 0,2) / 6 = 129,3; the other values stay what they were.
+    expect(await getFood(db, withBoth)).toMatchObject({
+      kcal100: 129,
+      protein100: computeRecipe(
+        [
+          { per100: buckwheat, grams: 200 },
+          { per100: butter, grams: 20 },
+        ],
+        600,
+      )!.per100.protein100,
+    });
+    expect(await getFood(db, withoutA)).toMatchObject({ kcal100: 100 });
+
+    // Nothing to recount when the numbers did not change.
+    expect(await refreshRecipesUsing(db, a.id)).toEqual([]);
   });
 
   it('does not treat an ordinary food as a recipe', async () => {
