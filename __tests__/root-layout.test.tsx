@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { cleanup, render, screen, waitFor } from '@testing-library/react-native';
+import type { QueryClient } from '@tanstack/react-query';
 
 import RootLayout from '@/app/_layout';
 import { appMeta } from '@/db/schema';
@@ -20,6 +21,26 @@ jest.mock('expo-router', () => {
   const actual = jest.requireActual('expo-router');
   const Stack = Object.assign(() => createElement(Text, null, 'navigator'), { Screen: () => null });
   return { ...actual, Stack, router: { push: jest.fn() } };
+});
+
+// The app's query client keeps unused queries for five minutes on timers, which would keep
+// Jest running after these tests; they are cleared after each one.
+const mockClients: QueryClient[] = [];
+jest.mock('@tanstack/react-query', () => {
+  const actual =
+    jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+  class TrackedQueryClient extends actual.QueryClient {
+    constructor(...args: ConstructorParameters<typeof actual.QueryClient>) {
+      super(...args);
+      mockClients.push(this);
+    }
+  }
+  return { ...actual, QueryClient: TrackedQueryClient };
+});
+
+afterEach(async () => {
+  await cleanup();
+  for (const client of mockClients.splice(0)) client.clear();
 });
 
 const { useMigrations } = jest.requireMock('drizzle-orm/expo-sqlite/migrator') as {

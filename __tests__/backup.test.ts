@@ -10,6 +10,13 @@ import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
 import { listMealSets, saveMealSet } from '@/repositories/meal-sets';
 import { listMeasurements, setMeasurementsForDay } from '@/repositories/measurements';
 import {
+  endFast,
+  getActiveFast,
+  listFinishedFasts,
+  setFastNotify,
+  startFast,
+} from '@/repositories/fasting';
+import {
   createFood,
   getFood,
   listPortions,
@@ -123,6 +130,10 @@ describe('backup and restore', () => {
     await setActivityToTarget(oldPhone, OLD_PHONE, true, at(8));
     const waist = { waistCm: 78.5, hipsCm: 97, chestCm: null };
     await setMeasurementsForDay(oldPhone, OLD_PHONE, '2026-12-03', waist, at(9));
+    const done = await startFast(oldPhone, OLD_PHONE, at(0), 16, at(0));
+    await endFast(oldPhone, done.id, at(10), at(10));
+    const going = await startFast(oldPhone, OLD_PHONE, at(11), 18, at(11));
+    await setFastNotify(oldPhone, going.id, true, at(12));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
@@ -135,7 +146,15 @@ describe('backup and restore', () => {
       activity: 1,
       sets: 1,
       measurements: 1,
+      fasts: 2,
       profile: true,
+    });
+    expect((await listFinishedFasts(newPhone, NEW_PHONE)).map((f) => f.targetHours)).toEqual([16]);
+    // The reminder was set on the old phone; this one has none scheduled.
+    expect(await getActiveFast(newPhone, NEW_PHONE)).toMatchObject({
+      id: going.id,
+      targetHours: 18,
+      notify: false,
     });
     expect(await listMeasurements(newPhone, NEW_PHONE)).toEqual([
       expect.objectContaining({ localDate: '2026-12-03', ...waist }),
@@ -205,6 +224,17 @@ describe('backup and restore', () => {
     ]);
   });
 
+  it('leaves one fast going when both phones had one', async () => {
+    const older = await startFast(newPhone, NEW_PHONE, at(0), 16, at(0));
+    const newer = await startFast(oldPhone, OLD_PHONE, at(30), 18, at(30));
+
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(await getActiveFast(newPhone, NEW_PHONE)).toMatchObject({ id: newer.id });
+    expect(await listFinishedFasts(newPhone, NEW_PHONE)).toEqual([
+      expect.objectContaining({ id: older.id, endedAt: newer.startedAt }),
+    ]);
+  });
+
   it('changes nothing when the same backup is restored again', async () => {
     await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(0));
     await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(1));
@@ -219,6 +249,7 @@ describe('backup and restore', () => {
       activity: 0,
       sets: 0,
       measurements: 0,
+      fasts: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);
