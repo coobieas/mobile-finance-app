@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DiaryEntry, Meal, WeightLog } from '@/db/schema';
+import type { DiaryEntry, Meal, Measurement, WeightLog } from '@/db/schema';
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
@@ -23,6 +23,13 @@ import {
   listMealSets,
   saveMealSet,
 } from '@/repositories/meal-sets';
+import type { MeasureValues } from '@/features/measurements/model';
+import {
+  deleteMeasurement,
+  listMeasurements,
+  listMeasurementsBetween,
+  setMeasurementsForDay,
+} from '@/repositories/measurements';
 import { getMeta, setMeta } from '@/repositories/meta';
 import {
   addWater,
@@ -123,6 +130,7 @@ export const queryKeys = {
   waterAll: (userId: string) => ['water', userId] as const,
   activityAll: (userId: string) => ['activity', userId] as const,
   mealSets: (userId: string) => ['meal-sets', userId] as const,
+  measurements: (userId: string) => ['measurements', userId] as const,
   activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
   activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
@@ -595,11 +603,13 @@ export function useDiaryExport() {
       weights: WeightLog[];
       water: DayWater[];
       activity: DayActivity[];
+      measurements: Measurement[];
     }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
       water: await listDailyWater(db, userId, from ?? FIRST_DAY, to),
       activity: await listDailyActivity(db, userId, from ?? FIRST_DAY, to),
+      measurements: await listMeasurementsBetween(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -782,5 +792,36 @@ export function useAddMealSet() {
         queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
       ]),
+  });
+}
+
+/** Days with body measurements, newest first. */
+export function useMeasurements() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.measurements(userId),
+    queryFn: () => listMeasurements(db, userId),
+  });
+}
+
+/** Saves today's measurements, replacing any taken earlier today. */
+export function useSaveMeasurements() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: MeasureValues) => setMeasurementsForDay(db, userId, toLocalDate(), values),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.measurements(userId) }),
+  });
+}
+
+export function useDeleteMeasurement() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteMeasurement(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.measurements(userId) }),
   });
 }
