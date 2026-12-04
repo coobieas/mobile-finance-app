@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { toLocalDate, type LocalDate } from '@/lib/local-date';
+import { useToday } from '@/lib/use-today';
 
 interface SessionState {
   /** Local user id; set once at start-up, later replaced by the cloud user id. */
@@ -18,9 +19,11 @@ export const useSession = create<SessionState>()((set) => ({
   setSelectedDate: (date) => set({ selectedDate: date === toLocalDate() ? null : date }),
 }));
 
+/** The day shown in the diary; follows the calendar when it is "today". */
 export function useSelectedDate(): LocalDate {
   const selected = useSession((s) => s.selectedDate);
-  return selected ?? toLocalDate();
+  const today = useToday();
+  return selected ?? today;
 }
 
 export function useUserId(): string {

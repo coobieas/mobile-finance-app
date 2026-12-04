@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import EditEntryScreen from '@/app/entry/[id]';
 import NewEntryScreen from '@/app/entry/new';
 import { addEntry, getEntry, listEntriesByDate } from '@/repositories/diary';
+import { createFood, deleteFood } from '@/repositories/foods';
 import type { Db } from '@/repositories/types';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
@@ -165,5 +166,66 @@ describe('EditEntryScreen', () => {
     params.mockReturnValue({ id: 'missing' });
     await renderWithApp(<EditEntryScreen />, db);
     expect(await screen.findByText('Запись не найдена или уже удалена.')).toBeTruthy();
+  });
+});
+
+describe('EditEntryScreen for an entry made from a food', () => {
+  const per100 = { kcal100: 110, protein100: 4.2, fat100: 1.1, carbs100: 21.3 };
+
+  async function seed() {
+    const food = await createFood(db, TEST_USER, { name: 'Гречка', brand: null, ...per100 });
+    const entry = await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-01',
+      eatenAt: '2026-12-01T09:00:00.000Z',
+      meal: 'lunch',
+      foodRef: `food:${food.id}`,
+      name: 'Гречка',
+      grams: 150,
+      kcal: 165,
+      protein: 6.3,
+      fat: 1.7,
+      carbs: 32,
+      method: 'search',
+    });
+    return { food, entry };
+  }
+
+  it('rescales the nutrition when the weight changes', async () => {
+    const { entry } = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    const grams = await screen.findByLabelText('Вес, г');
+    expect(grams.props.value).toBe('150');
+    await fireEvent.changeText(grams, '300');
+    expect(screen.getByTestId('portion-kcal')).toHaveTextContent('330 ккал');
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({
+      grams: 300,
+      kcal: 330,
+      protein: 12.6,
+      meal: 'lunch',
+      name: 'Гречка',
+    });
+  });
+
+  it('can switch to typing the numbers by hand', async () => {
+    const { entry } = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Изменить числа вручную'));
+    expect(screen.getByLabelText('Калории, ккал').props.value).toBe('165');
+  });
+
+  it('falls back to the manual form when the food was deleted', async () => {
+    const { food, entry } = await seed();
+    await deleteFood(db, food.id);
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+    expect((await screen.findByLabelText('Калории, ккал')).props.value).toBe('165');
   });
 });

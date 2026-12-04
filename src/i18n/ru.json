@@ -146,7 +146,8 @@
       "grams_required": "Для расчёта на 100 г нужен вес порции.",
       "grams_out_of_range": "Вес от 1 до 5000 г.",
       "macro_out_of_range": "Проверьте число."
-    }
+    },
+    "editManually": "Изменить числа вручную"
   },
   "search": {
     "title": "Добавить",

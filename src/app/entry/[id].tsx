@@ -1,28 +1,36 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
-import { useDeleteEntry, useEntry, useUpdateEntry } from '@/data/hooks';
+import { useDeleteEntry, useEntry, useFoodDetails, useUpdateEntry } from '@/data/hooks';
 import type { DiaryEntry } from '@/db/schema';
 import { EntryForm } from '@/features/entry/EntryForm';
 import { draftFromEntry } from '@/features/entry/model';
+import type { FoodDetails } from '@/features/food/model';
+import { PortionForm } from '@/features/food/PortionForm';
 import { Button, CenterMessage } from '@/ui/primitives';
 
 export default function EditEntryScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const entry = useEntry(id);
+  // Entries made from a food are edited by portion, so a new weight rescales the nutrition.
+  const details = useFoodDetails(entry.data?.foodRef ?? '');
 
-  if (entry.isPending) return <CenterMessage loading />;
+  if (entry.isPending || (entry.data?.foodRef && details.isPending)) {
+    return <CenterMessage loading />;
+  }
   if (entry.isError) return <CenterMessage>{t('common.loadError')}</CenterMessage>;
   if (!entry.data) return <CenterMessage>{t('entry.notFound')}</CenterMessage>;
-  return <EditEntry entry={entry.data} />;
+  return <EditEntry entry={entry.data} details={details.data ?? null} />;
 }
 
-function EditEntry({ entry }: { entry: DiaryEntry }) {
+function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails | null }) {
   const { t } = useTranslation();
   const update = useUpdateEntry();
   const remove = useDeleteEntry();
+  const [manual, setManual] = useState(!details || entry.grams == null);
 
   const confirmDelete = () =>
     Alert.alert(t('entry.deleteTitle'), t('entry.deleteMessage', { name: entry.name }), [
@@ -34,23 +42,48 @@ function EditEntry({ entry }: { entry: DiaryEntry }) {
       },
     ]);
 
+  const deleteButton = (
+    <Button
+      variant="destructive"
+      title={t('common.delete')}
+      onPress={confirmDelete}
+      loading={remove.isPending}
+    />
+  );
+  const done = { onSuccess: () => router.back() };
+
+  if (!manual && details) {
+    return (
+      <PortionForm
+        details={details}
+        initialMeal={entry.meal}
+        initialGrams={entry.grams!}
+        submitLabel={t('common.save')}
+        submitting={update.isPending}
+        submitError={update.isError || remove.isError}
+        onSubmit={(v) => update.mutate({ id: entry.id, patch: v }, done)}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              title={t('entry.editManually')}
+              onPress={() => setManual(true)}
+            />
+            {deleteButton}
+          </>
+        }
+      />
+    );
+  }
+
   return (
     <EntryForm
       initial={draftFromEntry(entry)}
       submitLabel={t('common.save')}
       submitting={update.isPending}
       submitError={update.isError || remove.isError}
-      onSubmit={(patch) =>
-        update.mutate({ id: entry.id, patch }, { onSuccess: () => router.back() })
-      }
-      footer={
-        <Button
-          variant="destructive"
-          title={t('common.delete')}
-          onPress={confirmDelete}
-          loading={remove.isPending}
-        />
-      }
+      onSubmit={(patch) => update.mutate({ id: entry.id, patch }, done)}
+      footer={deleteButton}
     />
   );
 }
