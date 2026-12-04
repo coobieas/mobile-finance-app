@@ -32,6 +32,9 @@ const labels: ExportLabels = {
   weight: 'Вес, кг',
   water: 'Вода, мл',
   activity: 'Активность, ккал',
+  waist: 'Талия, см',
+  hips: 'Бёдра, см',
+  chest: 'Грудь, см',
   meals: { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' },
 };
 
@@ -105,6 +108,7 @@ describe('days table', () => {
       weights: [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)],
       water: [{ localDate: '2026-12-01', ml: 1500 }],
       activity: [{ localDate: '2026-12-02', kcal: 320 }],
+      measurements: [{ localDate: '2026-12-03', waistCm: 81.5, hipsCm: null, chestCm: 96 }],
     });
     expect(rows).toEqual([
       {
@@ -117,6 +121,9 @@ describe('days table', () => {
         weightKg: null,
         waterMl: 1500,
         activityKcal: null,
+        waistCm: null,
+        hipsCm: null,
+        chestCm: null,
       },
       {
         localDate: '2026-12-02',
@@ -128,6 +135,9 @@ describe('days table', () => {
         weightKg: 72.35,
         waterMl: null,
         activityKcal: 320,
+        waistCm: null,
+        hipsCm: null,
+        chestCm: null,
       },
       {
         localDate: '2026-12-03',
@@ -139,6 +149,9 @@ describe('days table', () => {
         weightKg: 72.1,
         waterMl: null,
         activityKcal: null,
+        waistCm: 81.5,
+        hipsCm: null,
+        chestCm: 96,
       },
     ]);
   });
@@ -149,14 +162,15 @@ describe('days table', () => {
       weights: [weight('2026-12-03', 72.1)],
       water: [{ localDate: '2026-12-04', ml: 750 }],
       activity: [{ localDate: '2026-12-05', kcal: 410 }],
+      measurements: [{ localDate: '2026-12-05', waistCm: 80.25, hipsCm: 98, chestCm: null }],
     };
     expect(lines(daysCsv(data, labels))).toEqual([
-      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал',
-      '2026-12-01;180;6;3,3;32;1;;;',
-      '2026-12-02;800;30;15;100;2;;;',
-      '2026-12-03;;;;;0;72,1;;',
-      '2026-12-04;;;;;0;;750;',
-      '2026-12-05;;;;;0;;;410',
+      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал;Талия, см;Бёдра, см;Грудь, см',
+      '2026-12-01;180;6;3,3;32;1;;;;;;',
+      '2026-12-02;800;30;15;100;2;;;;;;',
+      '2026-12-03;;;;;0;72,1;;;;;',
+      '2026-12-04;;;;;0;;750;;;;',
+      '2026-12-05;;;;;0;;;410;80,3;98;',
     ]);
   });
 });

@@ -209,6 +209,21 @@ export const mealSetItems = sqliteTable(
   (t) => [index('meal_set_items_set_idx').on(t.setId)],
 );
 
+/** Body measurements of a day, cm: one row per day, a measurement not taken stays null. */
+export const measurements = sqliteTable(
+  'measurements',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone. */
+    localDate: text('local_date').notNull(),
+    waistCm: real('waist_cm'),
+    hipsCm: real('hips_cm'),
+    chestCm: real('chest_cm'),
+  },
+  (t) => [index('measurements_user_date_idx').on(t.userId, t.localDate)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -220,6 +235,7 @@ export type WaterLog = typeof waterLogs.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
 export type MealSet = typeof mealSets.$inferSelect;
 export type MealSetItem = typeof mealSetItems.$inferSelect;
+export type Measurement = typeof measurements.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

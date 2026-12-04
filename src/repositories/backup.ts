@@ -9,6 +9,7 @@ import {
   foods,
   mealSetItems,
   mealSets,
+  measurements,
   profiles,
   recipeItems,
   waterLogs,
@@ -58,6 +59,7 @@ export async function exportBackup(
       .from(mealSetItems)
       .where(inArray(mealSetItems.setId, ownSets))
       .all(),
+    measurements: await db.select().from(measurements).where(eq(measurements.userId, userId)).all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -219,6 +221,37 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
     for (const item of data.mealSetItems) {
       upsertById(tx, mealSetItems, { ...item, foodRef: mapRef(item.foodRef) });
     }
+
+    // One set of measurements per day, like weights.
+    for (const row of data.measurements) {
+      const measurement = { ...row, userId };
+      const sameDay = measurement.deletedAt
+        ? undefined
+        : tx
+            .select()
+            .from(measurements)
+            .where(
+              and(
+                eq(measurements.userId, userId),
+                eq(measurements.localDate, measurement.localDate),
+                isNull(measurements.deletedAt),
+                ne(measurements.id, measurement.id),
+              ),
+            )
+            .get();
+      if (sameDay) {
+        if (newer(measurement, sameDay)) {
+          const { waistCm, hipsCm, chestCm, updatedAt } = measurement;
+          tx.update(measurements)
+            .set({ waistCm, hipsCm, chestCm, updatedAt })
+            .where(eq(measurements.id, sameDay.id))
+            .run();
+          summary.measurements++;
+        }
+      } else if (upsertById(tx, measurements, measurement)) {
+        summary.measurements++;
+      }
+    }
   });
   return summary;
 }
@@ -232,7 +265,8 @@ type IdTable =
   | typeof waterLogs
   | typeof activityLogs
   | typeof mealSets
-  | typeof mealSetItems;
+  | typeof mealSetItems
+  | typeof measurements;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {

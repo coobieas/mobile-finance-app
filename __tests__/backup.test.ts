@@ -8,6 +8,7 @@ import { exportBackup, restoreBackup } from '@/repositories/backup';
 import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
 import { listMealSets, saveMealSet } from '@/repositories/meal-sets';
+import { listMeasurements, setMeasurementsForDay } from '@/repositories/measurements';
 import {
   createFood,
   getFood,
@@ -120,6 +121,8 @@ describe('backup and restore', () => {
     const run = { name: 'Бег', kcal: 320, minutes: 35 };
     await addActivity(oldPhone, OLD_PHONE, '2026-12-03', run, at(7));
     await setActivityToTarget(oldPhone, OLD_PHONE, true, at(8));
+    const waist = { waistCm: 78.5, hipsCm: 97, chestCm: null };
+    await setMeasurementsForDay(oldPhone, OLD_PHONE, '2026-12-03', waist, at(9));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
@@ -131,8 +134,12 @@ describe('backup and restore', () => {
       water: 2,
       activity: 1,
       sets: 1,
+      measurements: 1,
       profile: true,
     });
+    expect(await listMeasurements(newPhone, NEW_PHONE)).toEqual([
+      expect.objectContaining({ localDate: '2026-12-03', ...waist }),
+    ]);
     expect(
       (await listMealSets(newPhone, NEW_PHONE)).map(({ set, items }) => [
         set.name,
@@ -164,6 +171,40 @@ describe('backup and restore', () => {
     expect(await getProfile(newPhone, OLD_PHONE)).toBeNull();
   });
 
+  it('keeps one set of measurements per day, the newer one', async () => {
+    const day = '2026-12-03';
+    await setMeasurementsForDay(
+      newPhone,
+      NEW_PHONE,
+      day,
+      { waistCm: 80, hipsCm: 99, chestCm: 95 },
+      at(1),
+    );
+    await setMeasurementsForDay(
+      oldPhone,
+      OLD_PHONE,
+      day,
+      { waistCm: 79, hipsCm: null, chestCm: 94 },
+      at(2),
+    );
+    await setMeasurementsForDay(
+      oldPhone,
+      OLD_PHONE,
+      '2026-12-01',
+      { waistCm: 81, hipsCm: null, chestCm: null },
+      at(0),
+    );
+
+    const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(summary.measurements).toBe(2);
+    expect(
+      (await listMeasurements(newPhone, NEW_PHONE)).map((m) => [m.localDate, m.waistCm, m.hipsCm]),
+    ).toEqual([
+      [day, 79, null],
+      ['2026-12-01', 81, null],
+    ]);
+  });
+
   it('changes nothing when the same backup is restored again', async () => {
     await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(0));
     await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(1));
@@ -177,6 +218,7 @@ describe('backup and restore', () => {
       water: 0,
       activity: 0,
       sets: 0,
+      measurements: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);

@@ -1,4 +1,10 @@
-import { mealValues, type DiaryEntry, type Meal, type WeightLog } from '@/db/schema';
+import {
+  mealValues,
+  type DiaryEntry,
+  type Meal,
+  type Measurement,
+  type WeightLog,
+} from '@/db/schema';
 import { formatNum } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 
@@ -44,6 +50,9 @@ export interface ExportLabels {
   weight: string;
   water: string;
   activity: string;
+  waist: string;
+  hips: string;
+  chest: string;
   meals: Record<Meal, string>;
 }
 
@@ -57,6 +66,9 @@ export interface DayRow {
   weightKg: number | null;
   waterMl: number | null;
   activityKcal: number | null;
+  waistCm: number | null;
+  hipsCm: number | null;
+  chestCm: number | null;
 }
 
 /** What the daily table is made of: entries plus the per-day weight, water and activity. */
@@ -65,10 +77,17 @@ export interface DaysData {
   weights: WeightLog[];
   water?: { localDate: LocalDate; ml: number }[];
   activity?: { localDate: LocalDate; kcal: number }[];
+  measurements?: Pick<Measurement, 'localDate' | 'waistCm' | 'hipsCm' | 'chestCm'>[];
 }
 
 /** One row per day that has entries, a weight, water or activity, oldest first. */
-export function dayRows({ entries, weights, water = [], activity = [] }: DaysData): DayRow[] {
+export function dayRows({
+  entries,
+  weights,
+  water = [],
+  activity = [],
+  measurements = [],
+}: DaysData): DayRow[] {
   const days = new Map<LocalDate, DayRow>();
   const day = (localDate: LocalDate) => {
     let row = days.get(localDate);
@@ -83,6 +102,9 @@ export function dayRows({ entries, weights, water = [], activity = [] }: DaysDat
         weightKg: null,
         waterMl: null,
         activityKcal: null,
+        waistCm: null,
+        hipsCm: null,
+        chestCm: null,
       };
       days.set(localDate, row);
     }
@@ -99,6 +121,9 @@ export function dayRows({ entries, weights, water = [], activity = [] }: DaysDat
   for (const w of weights) day(w.localDate).weightKg = w.weightKg;
   for (const w of water) day(w.localDate).waterMl = w.ml;
   for (const a of activity) day(a.localDate).activityKcal = a.kcal;
+  for (const m of measurements) {
+    Object.assign(day(m.localDate), { waistCm: m.waistCm, hipsCm: m.hipsCm, chestCm: m.chestCm });
+  }
   return [...days.values()].sort((a, b) => a.localDate.localeCompare(b.localDate));
 }
 
@@ -113,17 +138,13 @@ export function daysCsv(data: DaysData, l: ExportLabels): string {
     d.weightKg == null ? null : formatNum(d.weightKg, 1),
     d.waterMl == null ? null : formatNum(d.waterMl),
     d.activityKcal == null ? null : formatNum(d.activityKcal),
+    d.waistCm == null ? null : formatNum(d.waistCm, 1),
+    d.hipsCm == null ? null : formatNum(d.hipsCm, 1),
+    d.chestCm == null ? null : formatNum(d.chestCm, 1),
   ]);
   const header = [
-    l.date,
-    l.kcal,
-    l.protein,
-    l.fat,
-    l.carbs,
-    l.count,
-    l.weight,
-    l.water,
-    l.activity,
+    ...[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count],
+    ...[l.weight, l.water, l.activity, l.waist, l.hips, l.chest],
   ];
   return toCsv([header, ...rows]);
 }

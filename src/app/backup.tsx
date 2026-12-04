@@ -68,7 +68,8 @@ export default function BackupScreen() {
         summary.favorites +
         summary.water +
         summary.activity +
-        summary.sets >
+        summary.sets +
+        summary.measurements >
         0);
 
   return (
