@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 
 import { weightLogs, type WeightLog } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
@@ -26,6 +26,17 @@ export async function latestWeight(db: Db, userId: string): Promise<WeightLog | 
     .from(weightLogs)
     .where(and(eq(weightLogs.userId, userId), isNull(weightLogs.deletedAt)))
     .orderBy(desc(weightLogs.localDate), desc(weightLogs.createdAt))
+    .get();
+  return row ?? null;
+}
+
+/** Earliest weight by day, then by time of logging: where the person started. */
+export async function firstWeight(db: Db, userId: string): Promise<WeightLog | null> {
+  const row = await db
+    .select()
+    .from(weightLogs)
+    .where(and(eq(weightLogs.userId, userId), isNull(weightLogs.deletedAt)))
+    .orderBy(asc(weightLogs.localDate), asc(weightLogs.createdAt))
     .get();
   return row ?? null;
 }
