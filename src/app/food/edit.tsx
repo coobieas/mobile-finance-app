@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useDeleteFood, useEditableFood, useSaveFood } from '@/data/hooks';
+import { usePhotoClient } from '@/data/photo-context';
 import { EXTRAS } from '@/domain/nutrition';
 import {
+  applyLabel,
   draftFromFood,
   emptyFoodDraft,
   foodMacroMismatch,
@@ -13,9 +15,11 @@ import {
   type FoodDraft,
   type FoodField,
 } from '@/features/food/model';
+import { LabelPhotoCard } from '@/features/food/LabelPhotoCard';
 import { normalizeBarcode } from '@/lib/barcode';
 import { formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
+import type { LabelReading } from '@/services/photo/parse';
 import { Field } from '@/ui/form';
 import { SectionTitle } from '@/ui/list';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
@@ -51,6 +55,9 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
   const remove = useDeleteFood();
   const [draft, setDraft] = useState(initial);
   const [showErrors, setShowErrors] = useState(false);
+  // How the last label photo was read, for the note under the numbers it filled in.
+  const [label, setLabel] = useState<{ reading: LabelReading; demo: boolean } | null>(null);
+  const photo = usePhotoClient();
   const result = validateFood(draft);
   const mismatch = foodMacroMismatch(draft);
   const isNew = !params.id;
@@ -123,7 +130,32 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
       <Field label={t('food.brand')} value={draft.brand} onChangeText={(brand) => set({ brand })} />
       {barcode ? <AppText variant="caption">{t('food.barcode', { barcode })}</AppText> : null}
 
+      <LabelPhotoCard
+        onRead={(reading) => {
+          setDraft((d) => applyLabel(d, reading));
+          setLabel({ reading, demo: photo.demo });
+        }}
+      />
+
       <SectionTitle>{t('food.nutritionPer100')}</SectionTitle>
+      {label ? (
+        <AppText
+          accessibilityLiveRegion="polite"
+          style={label.demo ? { color: c.warning } : undefined}
+          testID="label-note"
+        >
+          {[
+            label.demo ? t('food.label.demo') : null,
+            t('food.label.filled'),
+            label.reading.per === '100ml' ? t('food.label.perMl') : null,
+            label.reading.servingGrams
+              ? t('food.label.perServing', { grams: formatNum(label.reading.servingGrams) })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </AppText>
+      ) : null}
       <Field
         label={t('food.kcal')}
         value={draft.kcal}

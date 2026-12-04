@@ -6,7 +6,7 @@ import type {
   MessageCreateParamsNonStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 
-import { MAX_BASE64_CHARS } from './estimate.ts';
+import { LABEL_SCHEMA, MAX_BASE64_CHARS } from './estimate.ts';
 import { createHandler, type HandlerOptions, type MessageCreator } from './handler.ts';
 
 const PHOTO = 'AAAABBBBCCCCDDDD';
@@ -101,6 +101,68 @@ Deno.test('answers with the estimate in the app contract', async () => {
     type: 'image',
     source: { type: 'base64', media_type: 'image/jpeg', data: PHOTO },
   });
+});
+
+Deno.test('copies a package label when asked for one', async () => {
+  const label = {
+    found: true,
+    name: 'Хлебцы гречневые',
+    brand: 'Dr. Körner',
+    basis: '100g',
+    serving_grams: null,
+    kcal: 312,
+    kj: 1306,
+    protein: 12.6,
+    fat: 3.3,
+    carbs: 57.1,
+    fiber: 9.4,
+    sugar: 1.2,
+    salt: null,
+    sodium: 0.01,
+  };
+  const { calls, handler } = setup(() => textReply(JSON.stringify(label)));
+  const res = await handler()(post({ ...photoBody(), task: 'label' }));
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), {
+    label: {
+      name: 'Хлебцы гречневые',
+      brand: 'Dr. Körner',
+      per: '100g',
+      servingGrams: null,
+      kcal: 312,
+      protein: 12.6,
+      fat: 3.3,
+      carbs: 57.1,
+      fiber: 9.4,
+      sugar: 1.2,
+      salt: 0.03,
+    },
+  });
+  const params = calls[0];
+  assertExists(params);
+  assertEquals(params.output_config?.format?.schema, LABEL_SCHEMA);
+  assertEquals(typeof params.system === 'string' && params.system.includes('never estimate'), true);
+});
+
+Deno.test('answers a label nobody can read with nothing found', async () => {
+  const unreadable = setup(() =>
+    textReply(JSON.stringify({ found: false, basis: '100g', kcal: null })),
+  );
+  const res = await unreadable.handler()(post({ ...photoBody(), task: 'label' }));
+  assertEquals(await res.json(), { label: null });
+
+  const refused = setup(() =>
+    reply({
+      stop_reason: 'refusal',
+      stop_details: { category: null } as BetaMessage['stop_details'],
+    }),
+  );
+  const declined = await refused.handler()(post({ ...photoBody(), task: 'label' }));
+  assertEquals(await declined.json(), { label: null, refused: true });
+
+  const unknown = setup(() => textReply('{}'));
+  assertEquals((await unknown.handler()(post({ ...photoBody(), task: 'menu' }))).status, 400);
+  assertEquals(unknown.calls.length, 0);
 });
 
 Deno.test('reads only the answer after a switch to a fallback model', async () => {

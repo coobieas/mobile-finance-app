@@ -11,6 +11,7 @@ import {
 import { numToInput, parseNumber } from '@/lib/format';
 import type { FoodRef } from '@/lib/food-ref';
 import type { FoodInput, PortionInput } from '@/repositories/foods';
+import type { LabelReading } from '@/services/photo/parse';
 
 import { extraToInput, parseExtra } from '@/features/nutrients/format';
 
@@ -99,6 +100,26 @@ export function draftFromFood(food: Food, portions: FoodPortion[]): FoodDraft {
     sugar: extraToInput('sugar', food.sugar100),
     salt: extraToInput('salt', food.salt100),
     portions: portions.map((p) => ({ label: p.label, grams: numToInput(p.grams) })),
+  };
+}
+
+/**
+ * The editor filled from a photo of the package label: every number is replaced by the
+ * printed one (empty when the label does not give it), while a name or brand the person has
+ * already typed is kept.
+ */
+export function applyLabel(draft: FoodDraft, label: LabelReading): FoodDraft {
+  return {
+    ...draft,
+    name: draft.name.trim() ? draft.name : (label.name ?? ''),
+    brand: draft.brand.trim() ? draft.brand : (label.brand ?? ''),
+    kcal: numToInput(label.kcal),
+    protein: numToInput(label.protein),
+    fat: numToInput(label.fat),
+    carbs: numToInput(label.carbs),
+    fiber: extraToInput('fiber', label.fiber),
+    sugar: extraToInput('sugar', label.sugar),
+    salt: extraToInput('salt', label.salt),
   };
 }
 

@@ -254,6 +254,12 @@ export function usePhotoEstimate() {
   return useMutation({ mutationFn: (image: PhotoImage) => client.estimate(image) });
 }
 
+/** Sends a photo of a package to copy its nutrition table; rejects with PhotoRequestError. */
+export function useReadLabel() {
+  const client = usePhotoClient();
+  return useMutation({ mutationFn: (image: PhotoImage) => client.readLabel(image) });
+}
+
 export function useUpdateEntry() {
   const db = useDb();
   const userId = useUserId();
