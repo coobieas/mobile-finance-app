@@ -56,6 +56,15 @@ describe('ProfileScreen', () => {
     expect(router.push).toHaveBeenCalledWith('/onboarding');
   });
 
+  it('counts the change from the very first weighing, beyond the shown history', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 90, addDays(today, -100));
+    for (let i = 70; i >= 0; i--) await setWeightForDay(db, TEST_USER, 80, addDays(today, -i));
+    await renderWithApp(<ProfileScreen />, db);
+
+    expect(await screen.findByText('С первой записи: −10 кг')).toBeTruthy();
+  });
+
   it('logs a new weight and recalculates a calculated norm', async () => {
     await saveProfile(db, base);
     await setWeightForDay(db, TEST_USER, 80, addDays(today, -1));
