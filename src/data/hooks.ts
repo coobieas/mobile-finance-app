@@ -48,6 +48,7 @@ import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
 import {
   deleteWeight,
+  firstWeight,
   latestWeight,
   listWeights,
   listWeightsBetween,
@@ -66,6 +67,7 @@ export const queryKeys = {
   weightAll: (userId: string) => ['weight', userId] as const,
   latestWeight: (userId: string) => ['weight', userId, 'latest'] as const,
   weights: (userId: string) => ['weight', userId, 'list'] as const,
+  firstWeight: (userId: string) => ['weight', userId, 'first'] as const,
   weightsBetween: (userId: string, from: LocalDate, to: LocalDate) =>
     ['weight', userId, 'between', from, to] as const,
   diaryAll: (userId: string) => ['diary', userId] as const,
@@ -412,10 +414,17 @@ export function useWeights() {
   return useQuery({ queryKey: queryKeys.weights(userId), queryFn: () => listWeights(db, userId) });
 }
 
-/**
- * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
- * the latest one, the norm is recalculated; the new kcal target is returned in that case.
- */
+/** The first weighing ever: the log above shows only the latest ones. */
+export function useFirstWeight() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.firstWeight(userId),
+    queryFn: () => firstWeight(db, userId),
+  });
+}
+
+/** Weighings of the days from `from` to `to`, oldest first. */
 export function useWeightsBetween(from: LocalDate, to: LocalDate) {
   const db = useDb();
   const userId = useUserId();
@@ -425,6 +434,10 @@ export function useWeightsBetween(from: LocalDate, to: LocalDate) {
   });
 }
 
+/**
+ * Logs today's weight. When the norm is calculated (not set by hand) and the new weight is
+ * the latest one, the norm is recalculated; the new kcal target is returned in that case.
+ */
 export function useLogWeight() {
   const db = useDb();
   const userId = useUserId();
