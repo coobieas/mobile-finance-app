@@ -25,7 +25,12 @@ import {
   type PortionInput,
 } from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
-import { getRecipe, saveRecipe, type RecipeInput } from '@/repositories/recipes';
+import {
+  getRecipe,
+  refreshRecipesUsing,
+  saveRecipe,
+  type RecipeInput,
+} from '@/repositories/recipes';
 import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
 import {
@@ -53,6 +58,7 @@ export const queryKeys = {
   recent: (userId: string, query: string) => ['diary', userId, 'recent', query] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
+  foodAll: ['food'] as const,
   food: (ref: string) => ['food', ref] as const,
   offSearch: (query: string) => ['off', 'search', query] as const,
 };
@@ -226,14 +232,16 @@ export function useSaveFood() {
     }) => {
       if (id) {
         await updateFood(db, id, food, portions);
+        await refreshRecipesUsing(db, id);
         return id;
       }
       return (await createFood(db, userId, food, portions)).id;
     },
-    onSuccess: (id) =>
+    // Every food's details: recipes made with this food were recounted too.
+    onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${id}`) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodAll }),
       ]),
   });
 }
@@ -273,12 +281,22 @@ export function useSaveOffProduct() {
   const userId = useUserId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ product, fallbackName }: { product: OffProduct; fallbackName: string }) =>
-      saveOffProduct(db, userId, product, fallbackName),
-    onSuccess: (food) =>
+    mutationFn: async ({
+      product,
+      fallbackName,
+    }: {
+      product: OffProduct;
+      fallbackName: string;
+    }) => {
+      const food = await saveOffProduct(db, userId, product, fallbackName);
+      // A product opened again brings fresh values; recipes made with it follow.
+      await refreshRecipesUsing(db, food.id);
+      return food;
+    },
+    onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${food.id}`) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodAll }),
       ]),
   });
 }
