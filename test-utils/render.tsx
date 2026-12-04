@@ -28,6 +28,7 @@ const offlineClient: OffClient = {
 /** Photo recognition stand-in that fails loudly unless a test passes its own. */
 const noPhotoClient: PhotoClient = {
   demo: false,
+  available: true,
   estimate: async () => {
     throw new Error('Photo recognition is not available in this test');
   },
