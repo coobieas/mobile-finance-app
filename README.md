@@ -37,11 +37,21 @@ npx eas-cli@latest build --profile development --platform android
 | `npm run format`      | Prettier                                          |
 | `npm run db:generate` | новая миграция после изменения `src/db/schema.ts` |
 
+## Распознавание по фото
+
+Экран «Фото еды» отправляет снимок на сервер распознавания (по плану это Supabase Edge Function перед моделью со зрением) и показывает ответ как черновик, который человек правит перед сохранением. Адрес сервера задаётся при сборке:
+
+```bash
+EXPO_PUBLIC_PHOTO_ENDPOINT=https://<project>.supabase.co/functions/v1/estimate-photo
+```
+
+Без адреса в development-сборке работает демо-заглушка с явно помеченными примерами, а в релизной кнопки «Фото еды» нет. Формат запроса и ответа описан в `src/services/photo/parse.ts`.
+
 ## Структура
 
 ```text
 src/
-  app/           экраны (Expo Router): дневник, поиск, сканер штрихкодов, продукты, рецепты, профиль
+  app/           экраны (Expo Router): дневник, поиск, сканер штрихкодов, фото еды, продукты, рецепты, статистика, профиль
   data/          хуки данных (TanStack Query) и доступ к базе для экранов
   db/            схема и клиент SQLite
   domain/        расчёт нормы калорий и БЖУ, без React и базы

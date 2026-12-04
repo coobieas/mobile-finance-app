@@ -5,9 +5,11 @@ import type { ReactElement } from 'react';
 
 import { DbProvider } from '@/data/db-context';
 import { OffProvider } from '@/data/off-context';
+import { PhotoProvider } from '@/data/photo-context';
 import '@/i18n';
 import type { Db } from '@/repositories/types';
 import type { OffClient } from '@/services/off/client';
+import type { PhotoClient } from '@/services/photo/client';
 import { useSession } from '@/stores/session';
 import { lightTheme } from '@/ui/theme';
 
@@ -23,8 +25,22 @@ const offlineClient: OffClient = {
   },
 };
 
+/** Photo recognition stand-in that fails loudly unless a test passes its own. */
+const noPhotoClient: PhotoClient = {
+  demo: false,
+  available: true,
+  estimate: async () => {
+    throw new Error('Photo recognition is not available in this test');
+  },
+};
+
 /** Renders a screen with the providers the app root sets up, on top of the given database. */
-export async function renderWithApp(ui: ReactElement, db: Db, off: OffClient = offlineClient) {
+export async function renderWithApp(
+  ui: ReactElement,
+  db: Db,
+  off: OffClient = offlineClient,
+  photo: PhotoClient = noPhotoClient,
+) {
   useSession.setState({ userId: TEST_USER, selectedDate: null });
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -35,9 +51,11 @@ export async function renderWithApp(ui: ReactElement, db: Db, off: OffClient = o
   return await render(
     <DbProvider db={db}>
       <OffProvider client={off}>
-        <QueryClientProvider client={queryClient}>
-          <ThemeProvider value={lightTheme}>{ui}</ThemeProvider>
-        </QueryClientProvider>
+        <PhotoProvider client={photo}>
+          <QueryClientProvider client={queryClient}>
+            <ThemeProvider value={lightTheme}>{ui}</ThemeProvider>
+          </QueryClientProvider>
+        </PhotoProvider>
       </OffProvider>
     </DbProvider>,
   );

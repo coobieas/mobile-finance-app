@@ -1,5 +1,5 @@
 import { parseOffProduct, type OffProduct } from './parse';
-import { createRateLimiter } from './rate-limit';
+import { createRateLimiter } from '@/lib/rate-limit';
 
 export const OFF_BASE_URL = 'https://world.openfoodfacts.org';
 

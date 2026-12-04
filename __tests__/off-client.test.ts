@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 import { createOffClient, OffRequestError, type OffError } from '@/services/off/client';
-import { createRateLimiter } from '@/services/off/rate-limit';
+import { createRateLimiter } from '@/lib/rate-limit';
 
 const product = {
   code: '3017624010701',
