@@ -3,7 +3,7 @@
  * the structure introduced in API v3.5 (`nutrition.aggregated_set`) and the older
  * `nutriments` object with `_100g` keys, still returned by the legacy search.
  */
-import type { Per100 } from '@/domain/nutrition';
+import { EXTRAS, roundExtra, type Extra, type Per100 } from '@/domain/nutrition';
 import { normalizeBarcode } from '@/lib/barcode';
 
 export interface OffPortion {
@@ -41,12 +41,26 @@ function text(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null;
 }
 
-interface RawNutrition {
+interface RawNutrition extends Record<Extra, number | null> {
   kcal: number | null;
   protein: number | null;
   fat: number | null;
   carbs: number | null;
   per: '100g' | '100ml' | 'serving';
+}
+
+/** Salt is sodium × 2.5 (EU Regulation 1169/2011, Annex I); used when only sodium is given. */
+const SALT_PER_SODIUM = 2.5;
+
+const saltOr = (salt: number | null, sodium: number | null) =>
+  salt ?? (sodium == null ? null : sodium * SALT_PER_SODIUM);
+
+/** Grams from a value in g, mg or µg. */
+function toGrams(value: number | null, unit: string | undefined): number | null {
+  if (value == null) return null;
+  if (unit === 'mg') return value / 1000;
+  if (unit === 'µg' || unit === 'μg' || unit === 'mcg') return value / 1_000_000;
+  return value;
 }
 
 /** v3.5+: nutrition.aggregated_set = { per, nutrients: { "energy-kcal": { value, unit } } }. */
@@ -62,11 +76,15 @@ function fromAggregatedSet(product: Json): RawNutrition | null {
   if (kcal == null && value('energy') != null) {
     kcal = unit('energy') === 'kcal' ? value('energy') : value('energy')! / KJ_PER_KCAL;
   }
+  const grams = (key: string) => toGrams(value(key), unit(key));
   return {
     kcal,
     protein: value('proteins'),
     fat: value('fat'),
     carbs: value('carbohydrates'),
+    fiber: grams('fiber'),
+    sugar: grams('sugars'),
+    salt: saltOr(grams('salt'), grams('sodium')),
     per,
   };
 }
@@ -80,7 +98,17 @@ function fromNutriments(product: Json): RawNutrition | null {
   if (kcal == null && get('energy-kj') != null) kcal = get('energy-kj')! / KJ_PER_KCAL;
   if (kcal == null && get('energy') != null) kcal = get('energy')! / KJ_PER_KCAL; // energy_100g is kJ
   const per = product.nutrition_data_per === '100ml' ? '100ml' : '100g';
-  return { kcal, protein: get('proteins'), fat: get('fat'), carbs: get('carbohydrates'), per };
+  return {
+    kcal,
+    protein: get('proteins'),
+    fat: get('fat'),
+    carbs: get('carbohydrates'),
+    // The _100g values are in grams.
+    fiber: get('fiber'),
+    sugar: get('sugars'),
+    salt: saltOr(get('salt'), get('sodium')),
+    per,
+  };
 }
 
 function portions(product: Json): OffPortion[] {
@@ -133,6 +161,13 @@ export function parseOffProduct(
     macroSum > 105
   ) {
     return { product: null, failure: 'implausible' };
+  }
+  // Fiber, sugars and salt are secondary: an impossible one is dropped, not the product.
+  for (const extra of EXTRAS) {
+    const value = raw[extra];
+    if (value == null) continue;
+    const scaled = roundExtra(extra, value * factor);
+    if (scaled <= 100) per100[`${extra}100`] = scaled;
   }
 
   const brands = text(product.brands);

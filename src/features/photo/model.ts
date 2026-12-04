@@ -1,8 +1,8 @@
-import type { Nutrients } from '@/domain/nutrition';
+import type { Macro, Nutrients } from '@/domain/nutrition';
 import { numToInput, parseNumber } from '@/lib/format';
 import type { Confidence, PhotoEstimate } from '@/services/photo/parse';
 
-export type NutrientField = keyof Nutrients;
+export type NutrientField = Macro;
 const FIELDS: NutrientField[] = ['kcal', 'protein', 'fat', 'carbs'];
 
 /** One recognised dish as an editable draft; numbers stay strings until saved. */

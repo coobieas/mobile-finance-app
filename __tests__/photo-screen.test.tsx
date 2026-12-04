@@ -45,6 +45,7 @@ const photoClient = (impl: PhotoClient['estimate'], demo = false): PhotoClient =
   demo,
   available: true,
   estimate: jest.fn(impl),
+  readLabel: jest.fn(),
 });
 let db: Db;
 

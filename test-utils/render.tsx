@@ -32,6 +32,9 @@ const noPhotoClient: PhotoClient = {
   estimate: async () => {
     throw new Error('Photo recognition is not available in this test');
   },
+  readLabel: async () => {
+    throw new Error('Photo recognition is not available in this test');
+  },
 };
 
 /** Renders a screen with the providers the app root sets up, on top of the given database. */

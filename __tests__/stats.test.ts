@@ -1,7 +1,14 @@
 /**
  * @jest-environment node
  */
-import { barScale, fillPeriod, periodRange, summarize, weightChart } from '@/features/stats/model';
+import {
+  barScale,
+  fillPeriod,
+  periodRange,
+  streak,
+  summarize,
+  weightChart,
+} from '@/features/stats/model';
 import { formatShortDay } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
 import type { DayTotals } from '@/repositories/diary';
@@ -169,5 +176,39 @@ describe('listWeightsBetween', () => {
       ['2026-11-30', 80.8],
       [TODAY, 80.4],
     ]);
+  });
+});
+
+describe('streak', () => {
+  const today = '2026-12-04';
+
+  it('counts the days in a row up to today and the longest run', () => {
+    const dates = ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-12-02'];
+    expect(streak([...dates, '2026-12-03', today], today)).toEqual({
+      current: 3,
+      best: 4,
+      loggedToday: true,
+    });
+  });
+
+  it('keeps the streak while today has no entries yet, and breaks it after a missed day', () => {
+    expect(streak(['2026-12-02', '2026-12-03'], today)).toEqual({
+      current: 2,
+      best: 2,
+      loggedToday: false,
+    });
+    expect(streak(['2026-12-01', '2026-12-02'], today)).toEqual({
+      current: 0,
+      best: 2,
+      loggedToday: false,
+    });
+    expect(streak([], today)).toEqual({ current: 0, best: 0, loggedToday: false });
+  });
+
+  it('counts across a month end and ignores repeated days', () => {
+    expect(streak(['2026-11-30', '2026-12-01', '2026-12-01'], '2026-12-01')).toMatchObject({
+      current: 2,
+      best: 2,
+    });
   });
 });

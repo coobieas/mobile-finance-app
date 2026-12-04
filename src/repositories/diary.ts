@@ -9,9 +9,18 @@ import { normalizeSearch } from '@/lib/search';
 
 import type { Db } from './types';
 
-export type NewDiaryEntry = Omit<DiaryEntry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>;
+type ExtraColumns = 'fiber' | 'sugar' | 'salt';
+/** Fiber, sugars and salt may be left out: they are then unknown (null). */
+export type NewDiaryEntry = Omit<
+  DiaryEntry,
+  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | ExtraColumns
+> &
+  Partial<Pick<DiaryEntry, ExtraColumns>>;
 export type DiaryEntryPatch = Partial<
-  Pick<DiaryEntry, 'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | 'meal' | 'method'>
+  Pick<
+    DiaryEntry,
+    'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | ExtraColumns | 'meal' | 'method'
+  >
 >;
 
 export async function listEntriesByDate(
@@ -70,9 +79,18 @@ export async function addEntry(
   now: Date = new Date(),
 ): Promise<DiaryEntry> {
   const ts = nowIso(now);
-  const row = { ...input, id: newId(), createdAt: ts, updatedAt: ts };
+  const row: DiaryEntry = {
+    ...input,
+    fiber: input.fiber ?? null,
+    sugar: input.sugar ?? null,
+    salt: input.salt ?? null,
+    id: newId(),
+    createdAt: ts,
+    updatedAt: ts,
+    deletedAt: null,
+  };
   await db.insert(diaryEntries).values(row);
-  return { ...row, deletedAt: null };
+  return row;
 }
 
 export async function updateEntry(

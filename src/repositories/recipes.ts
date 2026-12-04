@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 
 import { foods, recipeItems, type Food, type RecipeItem } from '@/db/schema';
-import { computeRecipe, type Per100, type RecipeItemInput } from '@/domain/nutrition';
+import { computeRecipe, per100Of, type Per100, type RecipeItemInput } from '@/domain/nutrition';
 import { parseFoodRef, userFoodRef, type FoodRef } from '@/lib/food-ref';
 import { newId, nowIso } from '@/lib/id';
 import { normalizeSearch } from '@/lib/search';
@@ -37,10 +37,7 @@ export async function saveRecipe(
   const fields = {
     name: input.name,
     searchName: normalizeSearch(input.name),
-    kcal100: input.per100.kcal100,
-    protein100: input.per100.protein100,
-    fat100: input.per100.fat100,
-    carbs100: input.per100.carbs100,
+    ...per100Of(input.per100),
     yieldGrams: input.yieldGrams,
     servings: input.servings,
     updatedAt: ts,
@@ -129,13 +126,9 @@ export async function refreshRecipesUsing(
     const items = await recountableItems(db, recipeId);
     const totals = items && computeRecipe(items, recipe.yieldGrams, recipe.servings);
     if (!totals) continue;
-    const { per100 } = totals;
-    if (
-      per100.kcal100 === recipe.kcal100 &&
-      per100.protein100 === recipe.protein100 &&
-      per100.fat100 === recipe.fat100 &&
-      per100.carbs100 === recipe.carbs100
-    ) {
+    const per100 = per100Of(totals.per100);
+    const saved = per100Of(recipe);
+    if ((Object.keys(per100) as (keyof typeof per100)[]).every((k) => per100[k] === saved[k])) {
       continue;
     }
     await db
@@ -160,8 +153,7 @@ async function recountableItems(db: Db, recipeId: string): Promise<RecipeItemInp
     const food =
       ref?.kind === 'food' ? await db.select().from(foods).where(eq(foods.id, ref.id)).get() : null;
     if (!food) return null;
-    const { kcal100, protein100, fat100, carbs100 } = food;
-    result.push({ per100: { kcal100, protein100, fat100, carbs100 }, grams: item.grams });
+    result.push({ per100: per100Of(food), grams: item.grams });
   }
   return result;
 }

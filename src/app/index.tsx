@@ -29,6 +29,7 @@ import {
 import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
 import { FastBanner } from '@/features/fasting/FastBanner';
+import { DayExtras } from '@/features/nutrients/DayExtras';
 import { GLASS_ML, waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
@@ -350,6 +351,7 @@ function Summary({
           color={c.carbs}
         />
       </View>
+      <DayExtras entries={entries} />
     </Card>
   );
 }

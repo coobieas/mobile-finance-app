@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 
 import { useDeleteFood, useFoodSearch, useRecipe, useSaveRecipe } from '@/data/hooks';
 import { forGrams } from '@/domain/nutrition';
+import { ExtrasLine } from '@/features/nutrients/ExtrasLine';
 import {
   draftFromRecipe,
   emptyRecipeDraft,
@@ -229,6 +230,7 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
               carbs: formatNum(totals.per100.carbs100, 1),
             })}
           </AppText>
+          <ExtrasLine values={forGrams(totals.per100, 100)} testID="recipe-extras" />
           {totals.servingGrams ? (
             <AppText variant="muted">
               {t('recipe.serving', {

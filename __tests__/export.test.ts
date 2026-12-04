@@ -28,6 +28,9 @@ const labels: ExportLabels = {
   protein: 'Белки, г',
   fat: 'Жиры, г',
   carbs: 'Углеводы, г',
+  fiber: 'Клетчатка, г',
+  sugar: 'Сахар, г',
+  salt: 'Соль, г',
   count: 'Число записей',
   weight: 'Вес, кг',
   water: 'Вода, мл',
@@ -55,6 +58,9 @@ function entry(fields: Partial<DiaryEntry>): DiaryEntry {
     protein: 6,
     fat: 3.25,
     carbs: 32,
+    fiber: null,
+    sugar: null,
+    salt: null,
     method: 'manual',
     createdAt: `2026-12-01T08:00:${String(n).padStart(2, '0')}.000Z`,
     updatedAt: '2026-12-01T08:00:00.000Z',
@@ -190,7 +196,15 @@ describe('entries table', () => {
   it('lists entries by day and meal, as in the diary', () => {
     const csv = entriesCsv(
       [
-        entry({ localDate: '2026-12-02', meal: 'dinner', name: 'Суп', grams: 250.55 }),
+        entry({
+          localDate: '2026-12-02',
+          meal: 'dinner',
+          name: 'Суп',
+          grams: 250.55,
+          fiber: 3.4,
+          sugar: 0,
+          salt: 1.25,
+        }),
         entry({ localDate: '2026-12-02', meal: 'breakfast', name: 'Омлет' }),
         entry({ localDate: '2026-12-01', meal: 'snack', name: 'Быстрые калории', grams: null }),
         entry({ localDate: '2026-12-02', meal: 'breakfast', name: 'Кофе' }),
@@ -198,11 +212,11 @@ describe('entries table', () => {
       labels,
     );
     expect(lines(csv)).toEqual([
-      'Дата;Приём пищи;Продукт;Порция, г;Ккал;Белки, г;Жиры, г;Углеводы, г',
-      '2026-12-01;Перекус;Быстрые калории;;180;6;3,3;32',
-      '2026-12-02;Завтрак;Омлет;200;180;6;3,3;32',
-      '2026-12-02;Завтрак;Кофе;200;180;6;3,3;32',
-      '2026-12-02;Ужин;Суп;250,6;180;6;3,3;32',
+      'Дата;Приём пищи;Продукт;Порция, г;Ккал;Белки, г;Жиры, г;Углеводы, г;Клетчатка, г;Сахар, г;Соль, г',
+      '2026-12-01;Перекус;Быстрые калории;;180;6;3,3;32;;;',
+      '2026-12-02;Завтрак;Омлет;200;180;6;3,3;32;;;',
+      '2026-12-02;Завтрак;Кофе;200;180;6;3,3;32;;;',
+      '2026-12-02;Ужин;Суп;250,6;180;6;3,3;32;3,4;0;1,25',
     ]);
   });
 

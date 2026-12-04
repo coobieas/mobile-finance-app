@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { mealValues } from '@/db/schema';
+import { EXTRAS } from '@/domain/nutrition';
+import { ExtrasLine } from '@/features/nutrients/ExtrasLine';
 import { formatNum } from '@/lib/format';
 import { Field, Segmented } from '@/ui/form';
 import { AppText, Button, Card } from '@/ui/primitives';
@@ -138,6 +140,24 @@ export function EntryForm({
         </View>
       )}
 
+      {draft.quick ? null : (
+        <>
+          <AppText variant="caption">{t('entry.extras')}</AppText>
+          <View style={styles.row}>
+            {EXTRAS.map((key) => (
+              <Field
+                key={key}
+                label={t(`entry.${key}`)}
+                value={draft[key]}
+                onChangeText={(v) => set({ [key]: v })}
+                error={errorFor(key)}
+                {...numeric}
+              />
+            ))}
+          </View>
+        </>
+      )}
+
       {preview ? (
         <AppText variant="muted">
           {t('entry.portionPreview', {
@@ -148,6 +168,7 @@ export function EntryForm({
           })}
         </AppText>
       ) : null}
+      {preview ? <ExtrasLine values={preview} testID="entry-preview-extras" /> : null}
 
       {mismatch != null ? (
         <AppText style={{ color: c.warning }}>

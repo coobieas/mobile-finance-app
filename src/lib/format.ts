@@ -16,9 +16,9 @@ export function formatNum(n: number, digits = 0): string {
 }
 
 /** Number to show in an editable field: empty for zero when `blankZero` is set. */
-export function numToInput(n: number | null | undefined, blankZero = false): string {
+export function numToInput(n: number | null | undefined, blankZero = false, digits = 1): string {
   if (n == null || (blankZero && n === 0)) return '';
-  return formatNum(n, 1);
+  return formatNum(n, digits);
 }
 
 /** Keeps digits only and inserts dots, so "15041990" becomes "15.04.1990" while typing. */
