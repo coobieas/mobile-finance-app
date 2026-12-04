@@ -7,6 +7,7 @@ import {
   periodRange,
   streak,
   summarize,
+  topFoods,
   weightChart,
 } from '@/features/stats/model';
 import { formatShortDay } from '@/lib/format';
@@ -210,5 +211,40 @@ describe('streak', () => {
       current: 2,
       best: 2,
     });
+  });
+});
+
+describe('topFoods', () => {
+  const e = (name: string, kcal: number, foodRef: string | null = null) => ({
+    foodRef,
+    name,
+    kcal,
+  });
+
+  it('adds up a food by its reference and the rest by name, biggest first', () => {
+    const result = topFoods([
+      e('Гречка', 300, 'food:1'),
+      e('Быстрые калории', 150),
+      e('Гречка отварная', 330, 'food:1'), // renamed since: the latest name is shown
+      e('Борщ', 200),
+      e('  БОРЩ ', 220),
+      e('Ёжики', 0), // nothing to add
+    ]);
+    expect(result.totalKcal).toBe(1200);
+    expect(result.items).toEqual([
+      { key: 'food:1', name: 'Гречка отварная', kcal: 630, share: 0.525, entries: 2 },
+      { key: 'name:борщ', name: '  БОРЩ ', kcal: 420, share: 0.35, entries: 2 },
+      { key: 'name:быстрые калории', name: 'Быстрые калории', kcal: 150, share: 0.125, entries: 1 },
+    ]);
+  });
+
+  it('keeps the top of the list and shares of the whole period', () => {
+    const result = topFoods(
+      ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж'].map((name, i) => e(name, 100 * (i + 1))),
+    );
+    expect(result.items.map((f) => f.name)).toEqual(['Ж', 'Е', 'Д', 'Г', 'В']);
+    expect(result.items[0]?.share).toBeCloseTo(700 / 2800);
+    expect(topFoods([e('Ж', 100), e('А', 100)], 1).items.map((f) => f.name)).toEqual(['А']);
+    expect(topFoods([])).toEqual({ items: [], totalKcal: 0 });
   });
 });

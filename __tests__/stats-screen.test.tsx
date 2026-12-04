@@ -94,6 +94,48 @@ describe('StatsScreen', () => {
     expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
   });
 
+  it('lists the foods that gave the most calories in the period', async () => {
+    const today = toLocalDate();
+    const log = (localDate: string, name: string, kcal: number, foodRef: string | null) =>
+      addEntry(db, {
+        userId: TEST_USER,
+        localDate,
+        eatenAt: new Date().toISOString(),
+        meal: 'dinner',
+        foodRef,
+        name,
+        grams: 200,
+        kcal,
+        protein: 10,
+        fat: 5,
+        carbs: 30,
+        method: 'search',
+      });
+    await log(addDays(today, -2), 'Гречка', 300, 'food:buckwheat');
+    await log(today, 'Гречка', 300, 'food:buckwheat');
+    await log(today, 'Йогурт', 150, 'food:yogurt');
+    await log(addDays(today, -1), 'Пицца', 1000, null);
+    await log(addDays(today, -20), 'Торт', 5000, null); // outside the 7 days
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Больше всего калорий')).toBeTruthy();
+    const rows = screen.getAllByTestId('top-food');
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual([
+      'Пицца: 1000 ккал, 57% калорий за период, записей: 1',
+      'Гречка: 600 ккал, 34% калорий за период, записей: 2',
+      'Йогурт: 150 ккал, 9% калорий за период, записей: 1',
+    ]);
+    expect(screen.getByText('600 ккал · 34%')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('30 дней'));
+    await waitFor(() =>
+      expect(screen.getAllByTestId('top-food')[0]).toHaveProp(
+        'accessibilityLabel',
+        'Торт: 5000 ккал, 74% калорий за период, записей: 1',
+      ),
+    );
+  });
+
   it('says that burned calories are not added here when the diary adds them', async () => {
     await entry(addDays(toLocalDate(), -1), 1700);
     await setActivityToTarget(db, TEST_USER, true);
@@ -122,6 +164,7 @@ describe('StatsScreen', () => {
 
     expect(await screen.findByText('За этот период в дневнике пока нет записей.')).toBeTruthy();
     expect(screen.queryAllByLabelText(/: нет записей$/)).toHaveLength(0);
+    expect(screen.queryByText('Больше всего калорий')).toBeNull();
 
     await fireEvent.press(screen.getByText('30 дней'));
     expect(await screen.findByText('Дней с записями: 1 из 30')).toBeTruthy();

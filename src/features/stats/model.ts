@@ -1,6 +1,7 @@
 import type { Nutrients } from '@/domain/nutrition';
 import { chartScale, round1, scaleY } from '@/lib/chart-scale';
 import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
+import { normalizeSearch } from '@/lib/search';
 import type { DayTotals } from '@/repositories/diary';
 
 export const periodValues = ['7', '30'] as const;
@@ -174,4 +175,56 @@ export function streak(loggedDates: LocalDate[], today: LocalDate): Streak {
     previous = day;
   }
   return { current, best, loggedToday };
+}
+
+/** How many foods the "most calories" list shows. */
+export const TOP_FOODS_LIMIT = 5;
+
+export interface TopFood {
+  /** The food reference, or the normalized name for entries without a food. */
+  key: string;
+  /** The name of the latest entry, so a renamed food shows its current name. */
+  name: string;
+  kcal: number;
+  /** Part of all the period's calories, 0 to 1. */
+  share: number;
+  /** How many entries were added up. */
+  entries: number;
+}
+
+export interface TopFoods {
+  items: TopFood[];
+  /** Calories of every entry in the period, the base of the shares. */
+  totalKcal: number;
+}
+
+/**
+ * The foods that gave the most calories in a period. Entries of the same food add up through
+ * its reference; entries without one (quick calories, photo dishes, typed by hand) add up by
+ * name. Entries are expected oldest first, as `listEntriesBetween` returns them.
+ */
+export function topFoods(
+  entries: { foodRef: string | null; name: string; kcal: number }[],
+  limit: number = TOP_FOODS_LIMIT,
+): TopFoods {
+  const groups = new Map<string, Omit<TopFood, 'share'>>();
+  let totalKcal = 0;
+  for (const e of entries) {
+    if (!(e.kcal > 0)) continue;
+    totalKcal += e.kcal;
+    const key = e.foodRef ?? `name:${normalizeSearch(e.name)}`;
+    const group = groups.get(key);
+    if (group) {
+      group.kcal += e.kcal;
+      group.entries++;
+      group.name = e.name;
+    } else {
+      groups.set(key, { key, name: e.name, kcal: e.kcal, entries: 1 });
+    }
+  }
+  const items = [...groups.values()]
+    .sort((a, b) => b.kcal - a.kcal || a.name.localeCompare(b.name, 'ru'))
+    .slice(0, limit)
+    .map((g) => ({ ...g, share: g.kcal / totalKcal }));
+  return { items, totalKcal };
 }
