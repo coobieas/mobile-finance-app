@@ -4,6 +4,7 @@ import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 import {
   activityLogs,
   diaryEntries,
+  fasts,
   favorites,
   foodPortions,
   foods,
@@ -60,6 +61,7 @@ export async function exportBackup(
       .where(inArray(mealSetItems.setId, ownSets))
       .all(),
     measurements: await db.select().from(measurements).where(eq(measurements.userId, userId)).all(),
+    fasts: await db.select().from(fasts).where(eq(fasts.userId, userId)).all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -252,6 +254,11 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
         summary.measurements++;
       }
     }
+
+    // Fasts merge by id. Their notification was scheduled on the other phone only.
+    for (const row of data.fasts) {
+      if (upsertById(tx, fasts, { ...row, userId, notify: false })) summary.fasts++;
+    }
   });
   return summary;
 }
@@ -266,7 +273,8 @@ type IdTable =
   | typeof activityLogs
   | typeof mealSets
   | typeof mealSetItems
-  | typeof measurements;
+  | typeof measurements
+  | typeof fasts;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {

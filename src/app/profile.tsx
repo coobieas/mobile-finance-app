@@ -224,6 +224,11 @@ function ProfileView({
       />
       <Button
         variant="secondary"
+        title={t('profile.fasting')}
+        onPress={() => router.push('/fasting')}
+      />
+      <Button
+        variant="secondary"
         title={t('profile.reminders')}
         onPress={() => router.push('/reminders')}
       />

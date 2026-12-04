@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DiaryEntry, Meal, Measurement, WeightLog } from '@/db/schema';
+import type { DiaryEntry, Fast, Meal, Measurement, WeightLog } from '@/db/schema';
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
@@ -17,6 +17,14 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
+import {
+  deleteFast,
+  endFast,
+  getActiveFast,
+  listFinishedFasts,
+  setFastNotify,
+  startFast,
+} from '@/repositories/fasting';
 import {
   addMealSetToDiary,
   deleteMealSet,
@@ -96,6 +104,7 @@ import {
   listWeightsBetween,
   setWeightForDay,
 } from '@/repositories/weight';
+import type { Db } from '@/repositories/types';
 import type { OffProduct } from '@/services/off/parse';
 import type { PhotoImage } from '@/services/photo/client';
 import { useUserId } from '@/stores/session';
@@ -131,6 +140,9 @@ export const queryKeys = {
   activityAll: (userId: string) => ['activity', userId] as const,
   mealSets: (userId: string) => ['meal-sets', userId] as const,
   measurements: (userId: string) => ['measurements', userId] as const,
+  fasting: (userId: string) => ['fasting', userId] as const,
+  activeFast: (userId: string) => ['fasting', userId, 'active'] as const,
+  fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
   activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
   activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
@@ -825,3 +837,49 @@ export function useDeleteMeasurement() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.measurements(userId) }),
   });
 }
+
+/** The fast going on now, or null. */
+export function useActiveFast() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.activeFast(userId),
+    queryFn: () => getActiveFast(db, userId),
+  });
+}
+
+/** Finished fasts, the latest first. */
+export function useFastHistory() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.fastHistory(userId),
+    queryFn: () => listFinishedFasts(db, userId),
+  });
+}
+
+function useFastingMutation<T, R>(run: (db: Db, userId: string, input: T) => Promise<R>) {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: T) => run(db, userId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.fasting(userId) }),
+  });
+}
+
+export const useStartFast = () =>
+  useFastingMutation((db, userId, input: { startedAt: Date; targetHours: number }) =>
+    startFast(db, userId, input.startedAt, input.targetHours),
+  );
+
+export const useEndFast = () =>
+  useFastingMutation((db, _userId, id: string) => endFast(db, id, new Date()));
+
+export const useDeleteFast = () =>
+  useFastingMutation((db, _userId, fast: Fast) => deleteFast(db, fast.id));
+
+export const useSetFastNotify = () =>
+  useFastingMutation((db, _userId, input: { id: string; notify: boolean }) =>
+    setFastNotify(db, input.id, input.notify),
+  );

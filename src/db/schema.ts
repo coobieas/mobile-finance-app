@@ -224,6 +224,26 @@ export const measurements = sqliteTable(
   (t) => [index('measurements_user_date_idx').on(t.userId, t.localDate)],
 );
 
+/**
+ * A fast of intermittent fasting: from the last meal (`started_at`) until it is ended, with
+ * the planned length. At most one is open (no `ended_at`) at a time.
+ */
+export const fasts = sqliteTable(
+  'fasts',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** ISO UTC. */
+    startedAt: text('started_at').notNull(),
+    /** ISO UTC; null while the fast goes on. */
+    endedAt: text('ended_at'),
+    targetHours: integer('target_hours').notNull(),
+    /** Whether a notification is scheduled for the moment the target is reached. */
+    notify: integer('notify', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [index('fasts_user_started_idx').on(t.userId, t.startedAt)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -236,6 +256,7 @@ export type ActivityLog = typeof activityLogs.$inferSelect;
 export type MealSet = typeof mealSets.$inferSelect;
 export type MealSetItem = typeof mealSetItems.$inferSelect;
 export type Measurement = typeof measurements.$inferSelect;
+export type Fast = typeof fasts.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

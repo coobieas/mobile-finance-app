@@ -27,6 +27,7 @@ import {
 } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
+import { FastBanner } from '@/features/fasting/FastBanner';
 import { GLASS_ML, waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
@@ -73,6 +74,7 @@ function Diary({ profile }: { profile: Profile }) {
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
       <DayHeader date={date} />
       <Summary profile={profile} entries={entries} burned={burnedKcal(activities.data ?? [])} />
+      <FastBanner date={date} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
       {mealValues.map((meal) => (
         <MealSection
