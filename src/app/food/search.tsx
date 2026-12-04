@@ -1,22 +1,29 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import {
+  useAddMealSet,
+  useDeleteMealSet,
   useFavoriteFoods,
   useFoodSearch,
+  useMealSets,
   useOffSearch,
   useRecentEntries,
   useSaveOffProduct,
 } from '@/data/hooks';
-import type { Food } from '@/db/schema';
+import { isMeal, type Food } from '@/db/schema';
 import type { Per100 } from '@/domain/nutrition';
-import { formatNum } from '@/lib/format';
+import { setMatches } from '@/features/meal-sets/model';
+import { SetRow } from '@/features/meal-sets/SetRow';
+import { defaultMealFor, formatNum } from '@/lib/format';
 import { userFoodRef } from '@/lib/food-ref';
+import { isLocalDate, toLocalDate } from '@/lib/local-date';
 import { usePhotoClient } from '@/data/photo-context';
 import { useDebounced } from '@/lib/use-debounced';
 import type { RecentEntry } from '@/repositories/diary';
+import type { MealSetWithItems } from '@/repositories/meal-sets';
 import { OffRequestError } from '@/services/off/client';
 import type { OffProduct } from '@/services/off/parse';
 import { ListRow, SectionTitle } from '@/ui/list';
@@ -36,6 +43,9 @@ export default function FoodSearchScreen() {
   const recent = useRecentEntries(debounced);
   const foods = useFoodSearch(debounced);
   const favorites = useFavoriteFoods();
+  const sets = useMealSets();
+  const addSet = useAddMealSet();
+  const removeSet = useDeleteMealSet();
   // Open Food Facts allows 10 searches a minute, so it runs only on an explicit action.
   const [offQuery, setOffQuery] = useState('');
   const off = useOffSearch(offQuery);
@@ -62,9 +72,14 @@ export default function FoodSearchScreen() {
   const starred = new Set(favoriteRows.map((f) => f.id));
   const recentRows = recent.data ?? [];
   const foodRows = (foods.data ?? []).filter((f) => !starred.has(f.id));
-  const loaded = recent.isSuccess && foods.isSuccess && favorites.isSuccess;
+  const setRows = (sets.data ?? []).filter(({ set }) => setMatches(set.name, debounced));
+  const loaded = recent.isSuccess && foods.isSuccess && favorites.isSuccess && sets.isSuccess;
   const nothing =
-    loaded && favoriteRows.length === 0 && recentRows.length === 0 && foodRows.length === 0;
+    loaded &&
+    favoriteRows.length === 0 &&
+    setRows.length === 0 &&
+    recentRows.length === 0 &&
+    foodRows.length === 0;
   const openFood = (f: Food) =>
     router.push({ pathname: '/food/add', params: { ...target, ref: userFoodRef(f.id) } });
   const foodRow = (f: Food, i: number) => (
@@ -78,6 +93,21 @@ export default function FoodSearchScreen() {
       onPress={() => openFood(f)}
     />
   );
+
+  const addSetToMeal = ({ set }: MealSetWithItems) =>
+    addSet.mutate(
+      {
+        setId: set.id,
+        meal: isMeal(params.meal) ? params.meal : defaultMealFor(new Date()),
+        date: params.date && isLocalDate(params.date) ? params.date : toLocalDate(),
+      },
+      { onSuccess: () => router.dismissTo('/') },
+    );
+  const confirmDeleteSet = ({ set }: MealSetWithItems) =>
+    Alert.alert(t('sets.deleteTitle'), t('sets.deleteMessage', { name: set.name }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => removeSet.mutate(set.id) },
+    ]);
 
   const openRecent = ({ entry, foodId }: RecentEntry) => {
     if (foodId) {
@@ -152,6 +182,26 @@ export default function FoodSearchScreen() {
         <>
           <SectionTitle>{t('search.favorites')}</SectionTitle>
           <Card style={styles.list}>{favoriteRows.map(foodRow)}</Card>
+        </>
+      ) : null}
+
+      {setRows.length > 0 ? (
+        <>
+          <SectionTitle>{t('sets.section')}</SectionTitle>
+          <Card style={styles.list}>
+            {setRows.map((s, i) => (
+              <SetRow
+                key={s.set.id}
+                value={s}
+                first={i === 0}
+                onAdd={() => addSetToMeal(s)}
+                onDelete={() => confirmDeleteSet(s)}
+              />
+            ))}
+          </Card>
+          {addSet.isError || removeSet.isError ? (
+            <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+          ) : null}
         </>
       ) : null}
 

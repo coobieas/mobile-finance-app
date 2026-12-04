@@ -417,6 +417,14 @@ function MealSection({
             loading={copy.isPending}
           />
         ) : null}
+        {entries.length > 0 ? (
+          <Button
+            variant="ghost"
+            title={t('sets.save')}
+            accessibilityLabel={t('sets.saveLabel', { meal: title.toLowerCase() })}
+            onPress={() => router.push({ pathname: '/meal-set', params: { meal, date } })}
+          />
+        ) : null}
       </View>
     </Card>
   );

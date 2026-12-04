@@ -7,6 +7,7 @@ import { addActivity, listActivities } from '@/repositories/activity';
 import { exportBackup, restoreBackup } from '@/repositories/backup';
 import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
+import { listMealSets, saveMealSet } from '@/repositories/meal-sets';
 import {
   createFood,
   getFood,
@@ -107,7 +108,12 @@ describe('backup and restore', () => {
       servings: 2,
       portions: [],
     });
-    await addEntry(oldPhone, entry(OLD_PHONE, 'Гречка', `food:${buckwheat.id}`), at(3));
+    const eaten = await addEntry(
+      oldPhone,
+      entry(OLD_PHONE, 'Гречка', `food:${buckwheat.id}`),
+      at(3),
+    );
+    await saveMealSet(oldPhone, OLD_PHONE, 'Обычный завтрак', [eaten], at(3));
     await setFavorite(oldPhone, OLD_PHONE, `food:${milk.id}`, true, at(4));
     await addWater(oldPhone, OLD_PHONE, '2026-12-03', 250, at(5));
     await addWater(oldPhone, OLD_PHONE, '2026-12-03', 500, at(6));
@@ -124,8 +130,15 @@ describe('backup and restore', () => {
       favorites: 1,
       water: 2,
       activity: 1,
+      sets: 1,
       profile: true,
     });
+    expect(
+      (await listMealSets(newPhone, NEW_PHONE)).map(({ set, items }) => [
+        set.name,
+        items.map((i) => i.foodRef),
+      ]),
+    ).toEqual([['Обычный завтрак', [`food:${buckwheat.id}`]]]);
     expect(await waterForDay(newPhone, NEW_PHONE, '2026-12-03')).toBe(750);
     expect(await listActivities(newPhone, NEW_PHONE, '2026-12-03')).toEqual([
       expect.objectContaining({ ...run, userId: NEW_PHONE }),
@@ -163,6 +176,7 @@ describe('backup and restore', () => {
       favorites: 0,
       water: 0,
       activity: 0,
+      sets: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);

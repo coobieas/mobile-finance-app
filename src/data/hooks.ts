@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DiaryEntry, WeightLog } from '@/db/schema';
+import type { DiaryEntry, Meal, WeightLog } from '@/db/schema';
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
@@ -17,6 +17,12 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
+import {
+  addMealSetToDiary,
+  deleteMealSet,
+  listMealSets,
+  saveMealSet,
+} from '@/repositories/meal-sets';
 import { getMeta, setMeta } from '@/repositories/meta';
 import {
   addWater,
@@ -25,6 +31,7 @@ import {
   waterForDay,
   type DayWater,
 } from '@/repositories/water';
+import { eatenAtFor } from '@/features/entry/model';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
 import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
@@ -115,6 +122,7 @@ export const queryKeys = {
   reminders: ['reminders'] as const,
   waterAll: (userId: string) => ['water', userId] as const,
   activityAll: (userId: string) => ['activity', userId] as const,
+  mealSets: (userId: string) => ['meal-sets', userId] as const,
   activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
   activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
@@ -726,5 +734,53 @@ export function useSetActivityToTarget() {
   return useMutation({
     mutationFn: (on: boolean) => setActivityToTarget(db, userId, on),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+  });
+}
+
+/** Saved sets of foods, the most recently used first. */
+export function useMealSets() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.mealSets(userId),
+    queryFn: () => listMealSets(db, userId),
+  });
+}
+
+/** Saves the entries of a meal as a set under a name. */
+export function useSaveMealSet() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, entries }: { name: string; entries: DiaryEntry[] }) =>
+      saveMealSet(db, userId, name, entries),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
+  });
+}
+
+export function useDeleteMealSet() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteMealSet(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
+  });
+}
+
+/** Adds a set's foods to a meal of a day. */
+export function useAddMealSet() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ setId, meal, date }: { setId: string; meal: Meal; date: LocalDate }) =>
+      addMealSetToDiary(db, userId, setId, meal, date, eatenAtFor(date, toLocalDate())),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
+      ]),
   });
 }

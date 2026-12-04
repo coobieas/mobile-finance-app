@@ -177,6 +177,38 @@ export const activityLogs = sqliteTable(
   (t) => [index('activity_logs_user_date_idx').on(t.userId, t.localDate)],
 );
 
+/** A saved set of foods ("my usual breakfast") that goes into a meal with one tap. */
+export const mealSets = sqliteTable(
+  'meal_sets',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    name: text('name').notNull(),
+    /** Last time the set was added to the diary (or saved); the list starts with it. */
+    lastUsedAt: text('last_used_at').notNull(),
+  },
+  (t) => [index('meal_sets_user_idx').on(t.userId, t.lastUsedAt)],
+);
+
+/** One food of a set: a snapshot of a diary entry, like the entries themselves. */
+export const mealSetItems = sqliteTable(
+  'meal_set_items',
+  {
+    ...base,
+    setId: text('set_id').notNull(),
+    position: integer('position').notNull(),
+    foodRef: text('food_ref'),
+    name: text('name').notNull(),
+    grams: real('grams'),
+    kcal: real('kcal').notNull(),
+    protein: real('protein').notNull().default(0),
+    fat: real('fat').notNull().default(0),
+    carbs: real('carbs').notNull().default(0),
+    method: text('method', { enum: entryMethodValues }).notNull(),
+  },
+  (t) => [index('meal_set_items_set_idx').on(t.setId)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -186,6 +218,8 @@ export type DiaryEntry = typeof diaryEntries.$inferSelect;
 export type Favorite = typeof favorites.$inferSelect;
 export type WaterLog = typeof waterLogs.$inferSelect;
 export type ActivityLog = typeof activityLogs.$inferSelect;
+export type MealSet = typeof mealSets.$inferSelect;
+export type MealSetItem = typeof mealSetItems.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

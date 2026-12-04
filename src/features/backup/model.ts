@@ -6,6 +6,8 @@ import {
   favorites,
   foodPortions,
   foods,
+  mealSetItems,
+  mealSets,
   profiles,
   recipeItems,
   waterLogs,
@@ -15,6 +17,8 @@ import {
   type Favorite,
   type Food,
   type FoodPortion,
+  type MealSet,
+  type MealSetItem,
   type Profile,
   type RecipeItem,
   type WaterLog,
@@ -40,6 +44,8 @@ export const BACKUP_TABLES = {
   favorites,
   waterLogs,
   activityLogs,
+  mealSets,
+  mealSetItems,
 } as const;
 
 export type BackupTable = keyof typeof BACKUP_TABLES;
@@ -54,6 +60,8 @@ export interface BackupData {
   favorites: Favorite[];
   waterLogs: WaterLog[];
   activityLogs: ActivityLog[];
+  mealSets: MealSet[];
+  mealSetItems: MealSetItem[];
 }
 
 export interface Backup {
@@ -169,6 +177,7 @@ export interface RestoreSummary {
   favorites: number;
   water: number;
   activity: number;
+  sets: number;
   profile: boolean;
 }
 
@@ -179,5 +188,6 @@ export const emptySummary = (): RestoreSummary => ({
   favorites: 0,
   water: 0,
   activity: 0,
+  sets: 0,
   profile: false,
 });
