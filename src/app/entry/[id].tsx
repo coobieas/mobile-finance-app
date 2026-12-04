@@ -3,12 +3,20 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'react-native';
 
-import { useDeleteEntry, useEntry, useFoodDetails, useUpdateEntry } from '@/data/hooks';
+import {
+  useCopyEntries,
+  useDeleteEntry,
+  useEntry,
+  useFoodDetails,
+  useUpdateEntry,
+} from '@/data/hooks';
 import type { DiaryEntry } from '@/db/schema';
 import { EntryForm } from '@/features/entry/EntryForm';
 import { draftFromEntry } from '@/features/entry/model';
 import type { FoodDetails } from '@/features/food/model';
 import { PortionForm } from '@/features/food/PortionForm';
+import { useToday } from '@/lib/use-today';
+import { useSession } from '@/stores/session';
 import { Button, CenterMessage } from '@/ui/primitives';
 
 export default function EditEntryScreen() {
@@ -30,7 +38,11 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
   const { t } = useTranslation();
   const update = useUpdateEntry();
   const remove = useDeleteEntry();
+  const copy = useCopyEntries();
+  const today = useToday();
+  const setDate = useSession((s) => s.setSelectedDate);
   const [manual, setManual] = useState(!details || entry.grams == null);
+  const failed = update.isError || remove.isError || copy.isError;
 
   const confirmDelete = () =>
     Alert.alert(t('entry.deleteTitle'), t('entry.deleteMessage', { name: entry.name }), [
@@ -42,6 +54,27 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       },
     ]);
 
+  // A copy of the entry as saved, in today's diary under the same meal; the diary then shows
+  // today, where the copy is.
+  const againButton = (
+    <Button
+      variant="secondary"
+      title={t(entry.localDate === today ? 'entry.again' : 'entry.againToday')}
+      accessibilityLabel={t('entry.againLabel', { name: entry.name })}
+      onPress={() =>
+        copy.mutate(
+          { entries: [entry], toDate: today },
+          {
+            onSuccess: () => {
+              setDate(today);
+              router.back();
+            },
+          },
+        )
+      }
+      loading={copy.isPending}
+    />
+  );
   const deleteButton = (
     <Button
       variant="destructive"
@@ -60,10 +93,11 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
         initialGrams={entry.grams!}
         submitLabel={t('common.save')}
         submitting={update.isPending}
-        submitError={update.isError || remove.isError}
+        submitError={failed}
         onSubmit={(v) => update.mutate({ id: entry.id, patch: v }, done)}
         footer={
           <>
+            {againButton}
             <Button
               variant="ghost"
               title={t('entry.editManually')}
@@ -81,9 +115,14 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       initial={draftFromEntry(entry)}
       submitLabel={t('common.save')}
       submitting={update.isPending}
-      submitError={update.isError || remove.isError}
+      submitError={failed}
       onSubmit={(patch) => update.mutate({ id: entry.id, patch }, done)}
-      footer={deleteButton}
+      footer={
+        <>
+          {againButton}
+          {deleteButton}
+        </>
+      }
     />
   );
 }
