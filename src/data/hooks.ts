@@ -27,7 +27,13 @@ import {
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { targetsForWeight } from '@/features/profile/model';
 import { toLocalDate } from '@/lib/local-date';
-import { deleteWeight, latestWeight, listWeights, setWeightForDay } from '@/repositories/weight';
+import {
+  deleteWeight,
+  firstWeight,
+  latestWeight,
+  listWeights,
+  setWeightForDay,
+} from '@/repositories/weight';
 import type { OffProduct } from '@/services/off/parse';
 import { useUserId } from '@/stores/session';
 
@@ -39,6 +45,7 @@ export const queryKeys = {
   weightAll: (userId: string) => ['weight', userId] as const,
   latestWeight: (userId: string) => ['weight', userId, 'latest'] as const,
   weights: (userId: string) => ['weight', userId, 'list'] as const,
+  firstWeight: (userId: string) => ['weight', userId, 'first'] as const,
   diaryAll: (userId: string) => ['diary', userId] as const,
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
@@ -279,6 +286,16 @@ export function useWeights() {
   const db = useDb();
   const userId = useUserId();
   return useQuery({ queryKey: queryKeys.weights(userId), queryFn: () => listWeights(db, userId) });
+}
+
+/** The first weighing ever: the log above shows only the latest ones. */
+export function useFirstWeight() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.firstWeight(userId),
+    queryFn: () => firstWeight(db, userId),
+  });
 }
 
 /**
