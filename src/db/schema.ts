@@ -244,6 +244,19 @@ export const fasts = sqliteTable(
   (t) => [index('fasts_user_started_idx').on(t.userId, t.startedAt)],
 );
 
+/** A note to a diary day: how the person felt, what was unusual. One per day. */
+export const dayNotes = sqliteTable(
+  'day_notes',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone. */
+    localDate: text('local_date').notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('day_notes_user_date_idx').on(t.userId, t.localDate)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -257,6 +270,7 @@ export type MealSet = typeof mealSets.$inferSelect;
 export type MealSetItem = typeof mealSetItems.$inferSelect;
 export type Measurement = typeof measurements.$inferSelect;
 export type Fast = typeof fasts.$inferSelect;
+export type DayNote = typeof dayNotes.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

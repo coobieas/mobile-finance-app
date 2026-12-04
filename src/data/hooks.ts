@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DiaryEntry, Fast, Meal, Measurement, WeightLog } from '@/db/schema';
+import type { DayNote, DiaryEntry, Fast, Meal, Measurement, WeightLog } from '@/db/schema';
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
@@ -17,6 +17,7 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
+import { getNote, listNotesBetween, setNote } from '@/repositories/notes';
 import {
   deleteFast,
   endFast,
@@ -140,6 +141,8 @@ export const queryKeys = {
   activityAll: (userId: string) => ['activity', userId] as const,
   mealSets: (userId: string) => ['meal-sets', userId] as const,
   measurements: (userId: string) => ['measurements', userId] as const,
+  notes: (userId: string) => ['notes', userId] as const,
+  note: (userId: string, date: LocalDate) => ['notes', userId, date] as const,
   fasting: (userId: string) => ['fasting', userId] as const,
   activeFast: (userId: string) => ['fasting', userId, 'active'] as const,
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
@@ -616,12 +619,14 @@ export function useDiaryExport() {
       water: DayWater[];
       activity: DayActivity[];
       measurements: Measurement[];
+      notes: DayNote[];
     }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
       water: await listDailyWater(db, userId, from ?? FIRST_DAY, to),
       activity: await listDailyActivity(db, userId, from ?? FIRST_DAY, to),
       measurements: await listMeasurementsBetween(db, userId, from ?? FIRST_DAY, to),
+      notes: await listNotesBetween(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -883,3 +888,25 @@ export const useSetFastNotify = () =>
   useFastingMutation((db, _userId, input: { id: string; notify: boolean }) =>
     setFastNotify(db, input.id, input.notify),
   );
+
+/** The note to a diary day, or null. */
+export function useDayNote(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.note(userId, date),
+    queryFn: () => getNote(db, userId, date),
+  });
+}
+
+/** Writes a day's note; null text removes it. */
+export function useSaveNote() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, text }: { date: LocalDate; text: string | null }) =>
+      setNote(db, userId, date, text),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notes(userId) }),
+  });
+}

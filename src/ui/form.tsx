@@ -22,6 +22,7 @@ export function Field({ label, error, hint, ...input }: FieldProps) {
         placeholderTextColor={c.muted}
         style={[
           styles.input,
+          input.multiline && styles.multiline,
           { color: c.text, backgroundColor: c.input, borderColor: error ? c.danger : c.border },
         ]}
         {...input}
@@ -112,6 +113,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 17,
   },
+  multiline: { minHeight: 120, paddingVertical: 10, textAlignVertical: 'top' },
   message: { fontSize: 13 },
   choice: { borderRadius: 12, padding: 14, gap: 2 },
   segmented: { flexDirection: 'row', borderRadius: 10, padding: 3, gap: 3 },

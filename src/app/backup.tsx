@@ -70,7 +70,8 @@ export default function BackupScreen() {
         summary.activity +
         summary.sets +
         summary.measurements +
-        summary.fasts >
+        summary.fasts +
+        summary.notes >
         0);
 
   return (

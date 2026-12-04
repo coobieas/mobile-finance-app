@@ -63,9 +63,9 @@ describe('ExportScreen', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const [text, fileName, title] = shared();
     expect(text.split('\r\n')).toEqual([
-      '﻿Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал;Талия, см;Бёдра, см;Грудь, см',
-      `${yesterday};;;;;0;;;320;;;`,
-      `${today};300;12;11;40;2;71,4;750;;;;`,
+      '﻿Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал;Талия, см;Бёдра, см;Грудь, см;Заметка',
+      `${yesterday};;;;;0;;;320;;;;`,
+      `${today};300;12;11;40;2;71,4;750;;;;;`,
       '',
     ]);
     expect(fileName).toBe(`calorie-diary-days-${addDays(today, -29)}-${today}.csv`);

@@ -9,6 +9,7 @@ import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/reposit
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
 import { listMealSets, saveMealSet } from '@/repositories/meal-sets';
 import { listMeasurements, setMeasurementsForDay } from '@/repositories/measurements';
+import { getNote, setNote } from '@/repositories/notes';
 import {
   endFast,
   getActiveFast,
@@ -134,6 +135,7 @@ describe('backup and restore', () => {
     await endFast(oldPhone, done.id, at(10), at(10));
     const going = await startFast(oldPhone, OLD_PHONE, at(11), 18, at(11));
     await setFastNotify(oldPhone, going.id, true, at(12));
+    await setNote(oldPhone, OLD_PHONE, '2026-12-03', 'День рождения', at(13));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
@@ -147,7 +149,11 @@ describe('backup and restore', () => {
       sets: 1,
       measurements: 1,
       fasts: 2,
+      notes: 1,
       profile: true,
+    });
+    expect(await getNote(newPhone, NEW_PHONE, '2026-12-03')).toMatchObject({
+      text: 'День рождения',
     });
     expect((await listFinishedFasts(newPhone, NEW_PHONE)).map((f) => f.targetHours)).toEqual([16]);
     // The reminder was set on the old phone; this one has none scheduled.
@@ -224,6 +230,17 @@ describe('backup and restore', () => {
     ]);
   });
 
+  it('keeps one note per day, the newer one', async () => {
+    await setNote(newPhone, NEW_PHONE, '2026-12-03', 'С нового телефона', at(5));
+    await setNote(oldPhone, OLD_PHONE, '2026-12-03', 'Со старого, раньше', at(1));
+    await setNote(oldPhone, OLD_PHONE, '2026-12-02', 'Только на старом', at(1));
+
+    const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(summary.notes).toBe(1);
+    expect((await getNote(newPhone, NEW_PHONE, '2026-12-03'))?.text).toBe('С нового телефона');
+    expect((await getNote(newPhone, NEW_PHONE, '2026-12-02'))?.text).toBe('Только на старом');
+  });
+
   it('leaves one fast going when both phones had one', async () => {
     const older = await startFast(newPhone, NEW_PHONE, at(0), 16, at(0));
     const newer = await startFast(oldPhone, OLD_PHONE, at(30), 18, at(30));
@@ -250,6 +267,7 @@ describe('backup and restore', () => {
       sets: 0,
       measurements: 0,
       fasts: 0,
+      notes: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);

@@ -71,6 +71,13 @@
       "when": 1796390730052,
       "tag": "0009_fasting",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796392048689,
+      "tag": "0010_day_notes",
+      "breakpoints": true
     }
   ]
 }

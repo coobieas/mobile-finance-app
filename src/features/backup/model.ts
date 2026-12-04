@@ -2,6 +2,7 @@ import { getTableColumns, type Table } from 'drizzle-orm';
 
 import {
   activityLogs,
+  dayNotes,
   diaryEntries,
   fasts,
   favorites,
@@ -15,6 +16,7 @@ import {
   waterLogs,
   weightLogs,
   type ActivityLog,
+  type DayNote,
   type DiaryEntry,
   type Fast,
   type Favorite,
@@ -52,6 +54,7 @@ export const BACKUP_TABLES = {
   mealSetItems,
   measurements,
   fasts,
+  dayNotes,
 } as const;
 
 export type BackupTable = keyof typeof BACKUP_TABLES;
@@ -70,6 +73,7 @@ export interface BackupData {
   mealSetItems: MealSetItem[];
   measurements: Measurement[];
   fasts: Fast[];
+  dayNotes: DayNote[];
 }
 
 export interface Backup {
@@ -188,6 +192,7 @@ export interface RestoreSummary {
   sets: number;
   measurements: number;
   fasts: number;
+  notes: number;
   profile: boolean;
 }
 
@@ -201,5 +206,6 @@ export const emptySummary = (): RestoreSummary => ({
   sets: 0,
   measurements: 0,
   fasts: 0,
+  notes: 0,
   profile: false,
 });
