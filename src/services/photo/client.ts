@@ -34,6 +34,8 @@ export interface PhotoImage {
 export interface PhotoClient {
   /** True for the built-in demo stand-in, whose answers are examples, not estimates. */
   readonly demo: boolean;
+  /** False when the app has no recognition server to talk to; the photo entry is hidden then. */
+  readonly available: boolean;
   /** Dishes on the photo; throws PhotoRequestError. */
   estimate(image: PhotoImage): Promise<PhotoEstimate>;
 }
@@ -56,6 +58,7 @@ export function createPhotoClient({
 
   return {
     demo: false,
+    available: endpoint !== '',
     async estimate(image) {
       if (!endpoint) throw new PhotoRequestError({ kind: 'not_configured' });
       const wait = limiter.acquire();
@@ -105,6 +108,7 @@ export function createPhotoClient({
 export function createDemoPhotoClient({ delayMs = 800 }: { delayMs?: number } = {}): PhotoClient {
   return {
     demo: true,
+    available: true,
     async estimate() {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       return {
