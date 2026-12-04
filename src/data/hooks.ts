@@ -18,6 +18,7 @@ import {
   deleteFood,
   getFood,
   listPortions,
+  saveOffProduct,
   searchUserFoods,
   updateFood,
   type FoodInput,
@@ -25,9 +26,11 @@ import {
 } from '@/repositories/foods';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import { addWeight, latestWeight } from '@/repositories/weight';
+import type { OffProduct } from '@/services/off/parse';
 import { useUserId } from '@/stores/session';
 
 import { useDb } from './db-context';
+import { useOffClient } from './off-context';
 
 export const queryKeys = {
   profile: (userId: string) => ['profile', userId] as const,
@@ -39,6 +42,7 @@ export const queryKeys = {
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   food: (ref: string) => ['food', ref] as const,
+  offSearch: (query: string) => ['off', 'search', query] as const,
 };
 
 export function useProfile() {
@@ -232,6 +236,37 @@ export function useDeleteFood() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+      ]),
+  });
+}
+
+/**
+ * Open Food Facts search for a submitted query (empty = idle). Results stay cached for the
+ * session, so repeating a query does not spend one of the 10 searches a minute.
+ */
+export function useOffSearch(query: string) {
+  const client = useOffClient();
+  return useQuery({
+    queryKey: queryKeys.offSearch(query),
+    queryFn: () => client.search(query),
+    enabled: query !== '',
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/** Stores a product from Open Food Facts in the user's foods and returns the saved row. */
+export function useSaveOffProduct() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ product, fallbackName }: { product: OffProduct; fallbackName: string }) =>
+      saveOffProduct(db, userId, product, fallbackName),
+    onSuccess: (food) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.food(`food:${food.id}`) }),
       ]),
   });
 }

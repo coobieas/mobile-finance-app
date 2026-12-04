@@ -7,6 +7,7 @@ import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react
 
 import migrations from '../../drizzle/migrations';
 import { DbProvider } from '@/data/db-context';
+import { OffProvider } from '@/data/off-context';
 import { db } from '@/db/client';
 import '@/i18n';
 import { getOrCreateLocalUserId } from '@/repositories/meta';
@@ -56,34 +57,36 @@ export default function RootLayout() {
 
   return (
     <DbProvider db={db}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider value={dark ? darkTheme : lightTheme}>
-          <Stack>
-            <Stack.Screen
-              name="index"
-              options={{
-                title: t('diary.title'),
-                headerRight: () => (
-                  <Button
-                    variant="ghost"
-                    title={t('diary.profile')}
-                    onPress={() => router.push('/onboarding')}
-                  />
-                ),
-              }}
-            />
-            <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
-            <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
-            <Stack.Screen
-              name="entry/[id]"
-              options={{ title: t('entry.editTitle'), presentation: 'modal' }}
-            />
-            <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
-            <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
-            <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
-          </Stack>
-        </ThemeProvider>
-      </QueryClientProvider>
+      <OffProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider value={dark ? darkTheme : lightTheme}>
+            <Stack>
+              <Stack.Screen
+                name="index"
+                options={{
+                  title: t('diary.title'),
+                  headerRight: () => (
+                    <Button
+                      variant="ghost"
+                      title={t('diary.profile')}
+                      onPress={() => router.push('/onboarding')}
+                    />
+                  ),
+                }}
+              />
+              <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
+              <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
+              <Stack.Screen
+                name="entry/[id]"
+                options={{ title: t('entry.editTitle'), presentation: 'modal' }}
+              />
+              <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
+              <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
+              <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
+            </Stack>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </OffProvider>
     </DbProvider>
   );
 }

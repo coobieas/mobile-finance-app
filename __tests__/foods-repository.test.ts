@@ -7,6 +7,7 @@ import {
   deleteFood,
   getFood,
   listPortions,
+  saveOffProduct,
   searchUserFoods,
   updateFood,
 } from '@/repositories/foods';
@@ -143,5 +144,61 @@ describe('listRecentEntries', () => {
     expect((await listRecentEntries(db, USER)).map((r) => [r.entry.name, r.foodId])).toEqual([
       ['Творог', null],
     ]);
+  });
+});
+
+describe('saveOffProduct', () => {
+  const product = {
+    barcode: '3017624010701',
+    name: 'Nutella',
+    brand: 'Ferrero',
+    per100: { kcal100: 539, protein100: 6.3, fat100: 30.9, carbs100: 57.5 },
+    isLiquid: false,
+    incomplete: false,
+    portions: [{ label: '15 g', grams: 15 }],
+  };
+
+  it('caches a product once and refreshes it on the next download', async () => {
+    const first = await saveOffProduct(db, USER, product, 'Товар');
+    expect(first).toMatchObject({ source: 'off', barcode: '3017624010701', kcal100: 539 });
+    expect((await listPortions(db, first.id)).map((p) => p.grams)).toEqual([15]);
+
+    const again = await saveOffProduct(
+      db,
+      USER,
+      { ...product, per100: { ...product.per100, kcal100: 540 } },
+      'Товар',
+    );
+    expect(again.id).toBe(first.id);
+    expect(again.kcal100).toBe(540);
+    expect((await searchUserFoods(db, USER, 'nutella ferrero')).map((f) => f.id)).toEqual([
+      first.id,
+    ]);
+  });
+
+  it('never overwrites a product the person edited', async () => {
+    const cached = await saveOffProduct(db, USER, product, 'Товар');
+    await updateFood(
+      db,
+      cached.id,
+      { name: 'Нутелла', brand: 'Ferrero', ...product.per100, kcal100: 530 },
+      [],
+    );
+    const again = await saveOffProduct(db, USER, product, 'Товар');
+    expect(again).toMatchObject({ id: cached.id, source: 'user', name: 'Нутелла', kcal100: 530 });
+  });
+
+  it('keeps one copy when the same product is saved twice at once', async () => {
+    const [a, b] = await Promise.all([
+      saveOffProduct(db, USER, product, 'Товар'),
+      saveOffProduct(db, USER, product, 'Товар'),
+    ]);
+    expect(b.id).toBe(a.id);
+    expect(await searchUserFoods(db, USER, 'nutella')).toHaveLength(1);
+  });
+
+  it('uses the fallback name when the product has none', async () => {
+    const saved = await saveOffProduct(db, USER, { ...product, name: null }, 'Товар 3017624010701');
+    expect(saved.name).toBe('Товар 3017624010701');
   });
 });

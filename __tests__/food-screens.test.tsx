@@ -8,6 +8,8 @@ import FoodSearchScreen from '@/app/food/search';
 import { addEntry, listEntriesByDate } from '@/repositories/diary';
 import { createFood, getFood, listPortions, searchUserFoods } from '@/repositories/foods';
 import type { Db } from '@/repositories/types';
+import { OffRequestError, type OffClient } from '@/services/off/client';
+import type { OffProduct } from '@/services/off/parse';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
@@ -115,6 +117,70 @@ describe('FoodSearchScreen', () => {
       pathname: '/food/edit',
       params: { meal: 'lunch', date: '2026-12-03', name: 'Сырники' },
     });
+  });
+});
+
+describe('FoodSearchScreen with Open Food Facts', () => {
+  const nutella: OffProduct = {
+    barcode: '3017624010701',
+    name: 'Nutella',
+    brand: 'Ferrero',
+    per100: { kcal100: 539, protein100: 6.3, fat100: 30.9, carbs100: 57.5 },
+    isLiquid: false,
+    incomplete: false,
+    portions: [{ label: '15 g', grams: 15 }],
+  };
+  const client = (search: OffClient['search']): OffClient => ({
+    getProduct: jest.fn(),
+    search: jest.fn(search),
+  });
+
+  it('searches only on request, then saves the chosen product and opens it', async () => {
+    const off = client(async () => [nutella]);
+    params.mockReturnValue({ meal: 'snack', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db, off);
+
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'нутелла');
+    expect(await screen.findByText(/Ничего не нашли/)).toBeTruthy();
+    expect(off.search).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('Найти «нутелла» в Open Food Facts'));
+    expect(await screen.findByText('Nutella, Ferrero')).toBeTruthy();
+    expect(off.search).toHaveBeenCalledWith('нутелла');
+    expect(screen.getByText(/лицензия ODbL/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Nutella, Ferrero'));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const [saved] = await searchUserFoods(db, TEST_USER, 'nutella');
+    expect(saved).toMatchObject({ source: 'off', barcode: '3017624010701' });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/add',
+      params: { meal: 'snack', date: '2026-12-03', ref: `food:${saved.id}` },
+    });
+  });
+
+  it('explains failures in plain words', async () => {
+    const off = client(async () => {
+      throw new OffRequestError({ kind: 'rate_limited', retryInMs: 30_000 });
+    });
+    params.mockReturnValue({});
+    await renderWithApp(<FoodSearchScreen />, db, off);
+
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'сыр');
+    await fireEvent(screen.getByLabelText('Поиск продуктов'), 'submitEditing');
+    expect(await screen.findByText(/Попробуйте через минуту/)).toBeTruthy();
+  });
+
+  it('says when Open Food Facts has nothing', async () => {
+    params.mockReturnValue({});
+    await renderWithApp(
+      <FoodSearchScreen />,
+      db,
+      client(async () => []),
+    );
+    await fireEvent.changeText(screen.getByLabelText('Поиск продуктов'), 'ыыы');
+    await fireEvent.press(screen.getByText('Найти «ыыы» в Open Food Facts'));
+    expect(await screen.findByText('В Open Food Facts ничего не нашлось.')).toBeTruthy();
   });
 });
 
