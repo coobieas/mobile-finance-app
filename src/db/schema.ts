@@ -75,6 +75,10 @@ export const foods = sqliteTable(
     fat100: real('fat_100').notNull(),
     carbs100: real('carbs_100').notNull(),
     isLiquid: integer('is_liquid', { mode: 'boolean' }).notNull().default(false),
+    /** Recipes only: weight of the finished dish, g (cooking changes it); null = sum of items. */
+    yieldGrams: real('yield_grams'),
+    /** Recipes only: how many servings the dish makes, if the person said. */
+    servings: integer('servings'),
   },
   (t) => [index('foods_barcode_idx').on(t.barcode)],
 );
@@ -98,6 +102,8 @@ export const recipeItems = sqliteTable('recipe_items', {
   /** builtin:<id> or food:<uuid>, see FoodRef. */
   foodRef: text('food_ref').notNull(),
   grams: real('grams').notNull(),
+  /** Order of the ingredient in the recipe. */
+  position: integer('position').notNull().default(0),
 });
 
 export const diaryEntries = sqliteTable(

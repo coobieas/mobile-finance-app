@@ -141,7 +141,12 @@ function AddFood({ details, params }: { details: FoodDetails; params: Params }) 
         <Button
           variant="ghost"
           title={t('food.edit')}
-          onPress={() => router.push({ pathname: '/food/edit', params: { id: details.foodId! } })}
+          onPress={() =>
+            router.push({
+              pathname: details.isRecipe ? '/recipe/edit' : '/food/edit',
+              params: { id: details.foodId! },
+            })
+          }
         />
       ) : null}
     </ScrollView>

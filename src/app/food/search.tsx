@@ -87,7 +87,7 @@ export default function FoodSearchScreen() {
           variant="secondary"
           title={t('search.manual')}
           onPress={() => router.push({ pathname: '/entry/new', params: target })}
-          style={styles.flex}
+          style={styles.action}
         />
         <Button
           variant="secondary"
@@ -95,7 +95,15 @@ export default function FoodSearchScreen() {
           onPress={() =>
             router.push({ pathname: '/food/edit', params: { ...target, name: query.trim() } })
           }
-          style={styles.flex}
+          style={styles.action}
+        />
+        <Button
+          variant="secondary"
+          title={t('search.newRecipe')}
+          onPress={() =>
+            router.push({ pathname: '/recipe/edit', params: { ...target, name: query.trim() } })
+          }
+          style={styles.action}
         />
       </View>
 
@@ -132,7 +140,11 @@ export default function FoodSearchScreen() {
                 key={f.id}
                 first={i === 0}
                 title={f.brand ? `${f.name}, ${f.brand}` : f.name}
-                subtitle={per100Line(t, f)}
+                subtitle={
+                  f.source === 'recipe'
+                    ? `${t('recipe.badge')} · ${per100Line(t, f)}`
+                    : per100Line(t, f)
+                }
                 onPress={() =>
                   router.push({
                     pathname: '/food/add',
@@ -218,7 +230,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 17,
   },
-  actions: { flexDirection: 'row', gap: 10 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  action: { flexGrow: 1, flexBasis: '45%' },
   flex: { flex: 1 },
   list: { paddingVertical: 4, gap: 0 },
   empty: { textAlign: 'center', marginTop: 16 },

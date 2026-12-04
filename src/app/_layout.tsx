@@ -84,6 +84,7 @@ export default function RootLayout() {
               <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
               <Stack.Screen name="food/add" options={{ title: t('food.addTitle') }} />
               <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
+              <Stack.Screen name="recipe/edit" options={{ title: t('recipe.editTitle') }} />
             </Stack>
           </ThemeProvider>
         </QueryClientProvider>

@@ -174,7 +174,8 @@
       "server": "Open Food Facts сейчас не отвечает. Попробуйте позже.",
       "not_found": "Товар не найден в Open Food Facts.",
       "no_nutrition": "У товара в Open Food Facts нет данных о калориях."
-    }
+    },
+    "newRecipe": "Новый рецепт"
   },
   "food": {
     "addTitle": "Порция",
@@ -235,5 +236,44 @@
     "deleteWeight": "Удалить запись веса",
     "deleteTitle": "Удалить запись веса?",
     "deleteMessage": "{{value}} кг за {{date}}"
+  },
+  "recipe": {
+    "newTitle": "Новый рецепт",
+    "editTitle": "Рецепт",
+    "name": "Название блюда",
+    "namePlaceholder": "Например, борщ",
+    "ingredients": "Ингредиенты",
+    "addIngredient": "+ Добавить ингредиент",
+    "pickerLabel": "Поиск ингредиента",
+    "pickerPlaceholder": "Найти среди своих продуктов",
+    "pickerEmpty": "Такого продукта нет. Сначала создайте его в поиске: «Новый продукт» или Open Food Facts.",
+    "grams": "Граммы",
+    "itemKcal": "{{kcal}} ккал",
+    "removeIngredient": "Убрать ингредиент",
+    "missing": "Продукт удалён",
+    "yield": "Вес готового блюда, г",
+    "yieldHint": "Необязательно. Без него берётся сумма ингредиентов: {{grams}} г.",
+    "yieldHintEmpty": "Необязательно. Взвесьте готовое блюдо: варка и жарка меняют вес.",
+    "servings": "Сколько порций",
+    "servingsHint": "Необязательно",
+    "total": "Всё блюдо: {{grams}} г · {{kcal}} ккал",
+    "per100": "На 100 г: {{kcal}} ккал · Б {{protein}} · Ж {{fat}} · У {{carbs}}",
+    "serving": "Порция: {{grams}} г · {{kcal}} ккал",
+    "portionServing": "1 порция",
+    "portionWhole": "Всё блюдо",
+    "save": "Сохранить рецепт",
+    "saveAndAdd": "Сохранить и выбрать порцию",
+    "deleteTitle": "Удалить рецепт?",
+    "deleteMessage": "«{{name}}» пропадёт из поиска. Записи в дневнике останутся.",
+    "badge": "Рецепт",
+    "errors": {
+      "name_required": "Введите название.",
+      "items_required": "Добавьте хотя бы один ингредиент.",
+      "item_grams_invalid": "У каждого ингредиента нужен вес от 1 до 20 000 г.",
+      "missing_ingredient": "Уберите удалённые продукты из списка.",
+      "yield_invalid": "Вес блюда от 1 до 50 000 г.",
+      "servings_invalid": "Целое число от 1 до 100."
+    },
+    "pickerItem": "{{kcal}} ккал на 100 г"
   }
 }

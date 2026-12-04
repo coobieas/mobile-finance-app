@@ -177,3 +177,60 @@ export function macroMismatch(n: Nutrients): number | null {
   const diff = Math.abs(implied - n.kcal) / Math.max(implied, n.kcal, 1);
   return diff > 0.2 ? Math.round(implied) : null;
 }
+
+export interface RecipeItemInput {
+  per100: Per100;
+  grams: number;
+}
+
+export interface RecipeTotals {
+  /** Weight of the finished dish. */
+  totalGrams: number;
+  total: Nutrients;
+  per100: Per100;
+  /** Weight of one serving, when the number of servings is known. */
+  servingGrams: number | null;
+}
+
+/**
+ * Nutrition of a dish from its ingredients. Cooking changes the weight (water boils off or is
+ * absorbed) but not the calories, so per-100 g values are spread over the finished weight.
+ */
+export function computeRecipe(
+  items: RecipeItemInput[],
+  yieldGrams?: number | null,
+  servings?: number | null,
+): RecipeTotals | null {
+  const rawGrams = items.reduce((sum, i) => sum + i.grams, 0);
+  if (rawGrams <= 0) return null;
+  const totalGrams = yieldGrams && yieldGrams > 0 ? yieldGrams : rawGrams;
+  const exact = items.reduce(
+    (acc, i) => {
+      const k = i.grams / 100;
+      return {
+        kcal: acc.kcal + i.per100.kcal100 * k,
+        protein: acc.protein + i.per100.protein100 * k,
+        fat: acc.fat + i.per100.fat100 * k,
+        carbs: acc.carbs + i.per100.carbs100 * k,
+      };
+    },
+    { kcal: 0, protein: 0, fat: 0, carbs: 0 },
+  );
+  const f = 100 / totalGrams;
+  return {
+    totalGrams,
+    total: {
+      kcal: Math.round(exact.kcal),
+      protein: round1(exact.protein),
+      fat: round1(exact.fat),
+      carbs: round1(exact.carbs),
+    },
+    per100: {
+      kcal100: Math.round(exact.kcal * f),
+      protein100: round1(exact.protein * f),
+      fat100: round1(exact.fat * f),
+      carbs100: round1(exact.carbs * f),
+    },
+    servingGrams: servings && servings > 0 ? Math.round(totalGrams / servings) : null,
+  };
+}

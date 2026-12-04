@@ -44,6 +44,8 @@ export async function createFood(
     fat100: input.fat100,
     carbs100: input.carbs100,
     isLiquid: false,
+    yieldGrams: null,
+    servings: null,
     createdAt: ts,
     updatedAt: ts,
   };
