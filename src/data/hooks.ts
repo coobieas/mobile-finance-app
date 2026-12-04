@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { DiaryEntry } from '@/db/schema';
+import type { DiaryEntry, WeightLog } from '@/db/schema';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
   parseReminderSettings,
@@ -18,6 +18,7 @@ import {
   deleteEntry,
   getEntry,
   listDailyTotals,
+  listEntriesBetween,
   listEntriesByDate,
   listRecentEntries,
   updateEntry,
@@ -537,6 +538,27 @@ export function useExportBackup() {
   const userId = useUserId();
   return useMutation({
     mutationFn: async () => JSON.stringify(await exportBackup(db, userId)),
+  });
+}
+
+/** Every stored day sorts after it, so it stands for "from the first day". */
+const FIRST_DAY: LocalDate = '0000-01-01';
+
+/** Entries and weights for a table export; `from: null` means everything ever logged. */
+export function useDiaryExport() {
+  const db = useDb();
+  const userId = useUserId();
+  return useMutation({
+    mutationFn: async ({
+      from,
+      to,
+    }: {
+      from: LocalDate | null;
+      to: LocalDate;
+    }): Promise<{ entries: DiaryEntry[]; weights: WeightLog[] }> => ({
+      entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
+      weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
+    }),
   });
 }
 

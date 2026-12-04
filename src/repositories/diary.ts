@@ -33,6 +33,28 @@ export async function listEntriesByDate(
     .all();
 }
 
+/** Live entries of the days from `from` to `to` inclusive, by day and then as logged. */
+export async function listEntriesBetween(
+  db: Db,
+  userId: string,
+  from: LocalDate,
+  to: LocalDate,
+): Promise<DiaryEntry[]> {
+  return db
+    .select()
+    .from(diaryEntries)
+    .where(
+      and(
+        eq(diaryEntries.userId, userId),
+        isNull(diaryEntries.deletedAt),
+        gte(diaryEntries.localDate, from),
+        lte(diaryEntries.localDate, to),
+      ),
+    )
+    .orderBy(asc(diaryEntries.localDate), asc(diaryEntries.createdAt))
+    .all();
+}
+
 export async function getEntry(db: Db, id: string): Promise<DiaryEntry | null> {
   const row = await db
     .select()

@@ -1,20 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { File } from 'expo-file-system';
 
-/**
- * Writes the backup to a file in the cache and opens the share sheet, where the person
- * chooses where to keep it: Files, Google Drive, a messenger, e-mail.
- */
-export async function shareBackupFile(
-  text: string,
-  fileName: string,
-  dialogTitle: string,
-): Promise<void> {
-  const file = new File(Paths.cache, fileName);
-  file.create({ overwrite: true });
-  await file.write(text);
-  await Sharing.shareAsync(file.uri, {
+import { shareTextFile } from '../share-file';
+
+/** Saves the backup through the share sheet, where the person chooses where to keep it. */
+export function shareBackupFile(text: string, fileName: string, dialogTitle: string) {
+  return shareTextFile(text, fileName, {
     mimeType: 'application/json',
     UTI: 'public.json',
     dialogTitle,

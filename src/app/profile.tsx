@@ -195,6 +195,11 @@ function ProfileView({
       />
       <Button
         variant="secondary"
+        title={t('profile.export')}
+        onPress={() => router.push('/export')}
+      />
+      <Button
+        variant="secondary"
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />

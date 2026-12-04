@@ -1,0 +1,189 @@
+import type { DiaryEntry, WeightLog } from '@/db/schema';
+import {
+  dayRows,
+  daysCsv,
+  entriesCsv,
+  exportFileName,
+  exportRange,
+  toCsv,
+  type ExportLabels,
+} from '@/features/export/model';
+import {
+  addEntry,
+  deleteEntry,
+  listEntriesBetween,
+  type NewDiaryEntry,
+} from '@/repositories/diary';
+
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+
+const labels: ExportLabels = {
+  date: 'Дата',
+  meal: 'Приём пищи',
+  food: 'Продукт',
+  grams: 'Порция, г',
+  kcal: 'Ккал',
+  protein: 'Белки, г',
+  fat: 'Жиры, г',
+  carbs: 'Углеводы, г',
+  count: 'Число записей',
+  weight: 'Вес, кг',
+  meals: { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' },
+};
+
+let n = 0;
+function entry(fields: Partial<DiaryEntry>): DiaryEntry {
+  n++;
+  return {
+    id: `e${n}`,
+    userId: 'u',
+    localDate: '2026-12-01',
+    eatenAt: '2026-12-01T08:00:00.000Z',
+    meal: 'breakfast',
+    foodRef: null,
+    name: 'Каша',
+    grams: 200,
+    kcal: 180,
+    protein: 6,
+    fat: 3.25,
+    carbs: 32,
+    method: 'manual',
+    createdAt: `2026-12-01T08:00:${String(n).padStart(2, '0')}.000Z`,
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    deletedAt: null,
+    ...fields,
+  };
+}
+const weight = (localDate: string, weightKg: number) =>
+  ({ id: `w-${localDate}`, userId: 'u', localDate, weightKg }) as WeightLog;
+const lines = (csv: string) => csv.replace(/^﻿/, '').split('\r\n').slice(0, -1);
+
+describe('exportRange', () => {
+  it('ends today and counts today as one of the days', () => {
+    expect(exportRange('2026-12-03', '7')).toEqual({ from: '2026-11-27', to: '2026-12-03' });
+    expect(exportRange('2026-12-03', '90')).toEqual({ from: '2026-09-05', to: '2026-12-03' });
+    expect(exportRange('2026-12-03', 'all')).toEqual({ from: null, to: '2026-12-03' });
+  });
+});
+
+describe('toCsv', () => {
+  it('writes semicolon-separated lines with a byte order mark for Excel', () => {
+    const csv = toCsv([
+      ['a', 'b'],
+      ['1,5', null],
+    ]);
+    expect(csv).toBe('﻿a;b\r\n1,5;\r\n');
+  });
+
+  it('quotes cells with separators, quotes or line breaks', () => {
+    expect(toCsv([['Сыр; твёрдый', 'Конфеты "Мишка"', 'две\nстроки']])).toBe(
+      '﻿"Сыр; твёрдый";"Конфеты ""Мишка""";"две\nстроки"\r\n',
+    );
+  });
+
+  it('keeps names that look like formulas as text', () => {
+    expect(lines(toCsv([['=HYPERLINK("x")', '+7', '-', '@a', 'Обычный']]))).toEqual([
+      `"'=HYPERLINK(""x"")";'+7;'-;'@a;Обычный`,
+    ]);
+  });
+});
+
+describe('days table', () => {
+  const entries = [
+    entry({ localDate: '2026-12-02', kcal: 500.4, protein: 20.04, fat: 10, carbs: 60 }),
+    entry({ localDate: '2026-12-01' }),
+    entry({ localDate: '2026-12-02', meal: 'dinner', kcal: 300, protein: 10, fat: 5, carbs: 40 }),
+  ];
+
+  it('adds up each day and puts the weight beside it', () => {
+    expect(dayRows(entries, [weight('2026-12-02', 72.35), weight('2026-12-03', 72.1)])).toEqual([
+      {
+        localDate: '2026-12-01',
+        kcal: 180,
+        protein: 6,
+        fat: 3.25,
+        carbs: 32,
+        count: 1,
+        weightKg: null,
+      },
+      {
+        localDate: '2026-12-02',
+        kcal: 800.4,
+        protein: 30.04,
+        fat: 15,
+        carbs: 100,
+        count: 2,
+        weightKg: 72.35,
+      },
+      { localDate: '2026-12-03', kcal: 0, protein: 0, fat: 0, carbs: 0, count: 0, weightKg: 72.1 },
+    ]);
+  });
+
+  it('writes numbers with a decimal comma and leaves a day without food blank', () => {
+    expect(lines(daysCsv(entries, [weight('2026-12-03', 72.1)], labels))).toEqual([
+      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг',
+      '2026-12-01;180;6;3,3;32;1;',
+      '2026-12-02;800;30;15;100;2;',
+      '2026-12-03;;;;;0;72,1',
+    ]);
+  });
+});
+
+describe('entries table', () => {
+  it('lists entries by day and meal, as in the diary', () => {
+    const csv = entriesCsv(
+      [
+        entry({ localDate: '2026-12-02', meal: 'dinner', name: 'Суп', grams: 250.55 }),
+        entry({ localDate: '2026-12-02', meal: 'breakfast', name: 'Омлет' }),
+        entry({ localDate: '2026-12-01', meal: 'snack', name: 'Быстрые калории', grams: null }),
+        entry({ localDate: '2026-12-02', meal: 'breakfast', name: 'Кофе' }),
+      ],
+      labels,
+    );
+    expect(lines(csv)).toEqual([
+      'Дата;Приём пищи;Продукт;Порция, г;Ккал;Белки, г;Жиры, г;Углеводы, г',
+      '2026-12-01;Перекус;Быстрые калории;;180;6;3,3;32',
+      '2026-12-02;Завтрак;Омлет;200;180;6;3,3;32',
+      '2026-12-02;Завтрак;Кофе;200;180;6;3,3;32',
+      '2026-12-02;Ужин;Суп;250,6;180;6;3,3;32',
+    ]);
+  });
+
+  it('names files by kind and days', () => {
+    expect(exportFileName('days', '2026-11-04', '2026-12-03')).toBe(
+      'calorie-diary-days-2026-11-04-2026-12-03.csv',
+    );
+  });
+});
+
+describe('listEntriesBetween', () => {
+  it('returns the live entries of the person in the range', async () => {
+    const db = await createTestDb();
+    const base: NewDiaryEntry = {
+      userId: 'u',
+      localDate: '2026-12-01',
+      eatenAt: '2026-12-01T08:00:00.000Z',
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Суп',
+      grams: 300,
+      kcal: 150,
+      protein: 6,
+      fat: 5,
+      carbs: 20,
+      method: 'manual',
+    };
+    await addEntry(db, { ...base, localDate: '2026-11-30', name: 'Раньше' });
+    await addEntry(db, { ...base, localDate: '2026-12-02', name: 'Второе' });
+    await addEntry(db, { ...base, name: 'Первое' });
+    await addEntry(db, { ...base, userId: 'other', name: 'Чужое' });
+    const removed = await addEntry(db, { ...base, name: 'Удалённое' });
+    await deleteEntry(db, removed.id);
+    await addEntry(db, { ...base, localDate: '2026-12-04', name: 'Позже' });
+
+    const found = await listEntriesBetween(db, 'u', '2026-12-01', '2026-12-03');
+    expect(found.map((e) => e.name)).toEqual(['Первое', 'Второе']);
+  });
+});
