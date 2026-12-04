@@ -224,6 +224,17 @@ describe('backup and restore', () => {
     ]);
   });
 
+  it('leaves one fast going when both phones had one', async () => {
+    const older = await startFast(newPhone, NEW_PHONE, at(0), 16, at(0));
+    const newer = await startFast(oldPhone, OLD_PHONE, at(30), 18, at(30));
+
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(await getActiveFast(newPhone, NEW_PHONE)).toMatchObject({ id: newer.id });
+    expect(await listFinishedFasts(newPhone, NEW_PHONE)).toEqual([
+      expect.objectContaining({ id: older.id, endedAt: newer.startedAt }),
+    ]);
+  });
+
   it('changes nothing when the same backup is restored again', async () => {
     await saveProfile(oldPhone, profile(OLD_PHONE, 1610), at(0));
     await addEntry(oldPhone, entry(OLD_PHONE, 'Омлет'), at(1));

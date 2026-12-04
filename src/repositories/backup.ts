@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 
 import {
@@ -258,6 +258,20 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
     // Fasts merge by id. Their notification was scheduled on the other phone only.
     for (const row of data.fasts) {
       if (upsertById(tx, fasts, { ...row, userId, notify: false })) summary.fasts++;
+    }
+    // Only one fast goes on at a time. One left open on each phone ended when the later one
+    // began, since the person ate in between.
+    const open = tx
+      .select()
+      .from(fasts)
+      .where(and(eq(fasts.userId, userId), isNull(fasts.endedAt), isNull(fasts.deletedAt)))
+      .orderBy(desc(fasts.startedAt))
+      .all();
+    for (let i = 1; i < open.length; i++) {
+      tx.update(fasts)
+        .set({ endedAt: open[i - 1].startedAt, notify: false, updatedAt: nowIso() })
+        .where(eq(fasts.id, open[i].id))
+        .run();
     }
   });
   return summary;
