@@ -4,6 +4,11 @@ import { parsePhotoEstimate, type PhotoEstimate } from './parse';
 
 /** Set at build time; without it the app has no recognition server to talk to. */
 export const PHOTO_ENDPOINT = process.env.EXPO_PUBLIC_PHOTO_ENDPOINT ?? '';
+/**
+ * The Supabase project's publishable key, which the platform asks for before the function
+ * runs. It is meant to ship in apps and is not the model API key, which stays on the server.
+ */
+export const SUPABASE_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 
 const TIMEOUT_MS = 45_000;
 
@@ -37,12 +42,14 @@ export interface PhotoClient {
 
 interface Options {
   endpoint?: string;
+  apiKey?: string;
   fetch?: typeof fetch;
   now?: () => number;
 }
 
 export function createPhotoClient({
   endpoint = PHOTO_ENDPOINT,
+  apiKey = SUPABASE_PUBLISHABLE_KEY,
   fetch: fetchImpl = fetch,
   now = Date.now,
 }: Options = {}): PhotoClient {
@@ -63,7 +70,11 @@ export function createPhotoClient({
       try {
         res = await fetchImpl(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...(apiKey ? { apikey: apiKey } : {}),
+          },
           body: JSON.stringify({ image, locale: 'ru' }),
           signal: controller.signal,
         });

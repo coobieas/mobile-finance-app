@@ -40,13 +40,37 @@ npx eas-cli@latest build --profile development --platform android
 
 ## Распознавание по фото
 
-Экран «Фото еды» отправляет снимок на сервер распознавания (по плану это Supabase Edge Function перед моделью со зрением) и показывает ответ как черновик, который человек правит перед сохранением. Адрес сервера задаётся при сборке:
+Экран «Фото еды» отправляет снимок на сервер распознавания и показывает ответ как черновик, который человек правит перед сохранением. Сервер — Supabase Edge Function `supabase/functions/estimate-photo`: она проверяет запрос, отправляет фото модели Claude со зрением и возвращает блюда с весом и КБЖУ в формате из `src/services/photo/parse.ts`. Ключ API модели хранится только на сервере, в приложении его нет.
+
+Без адреса сервера в development-сборке работает демо-заглушка с явно помеченными примерами, а в релизной кнопки «Фото еды» нет.
+
+### Сервер распознавания фото
+
+Нужны проект Supabase и ключ API Claude ([Claude Console](https://platform.claude.com/) → API keys).
 
 ```bash
-EXPO_PUBLIC_PHOTO_ENDPOINT=https://<project>.supabase.co/functions/v1/estimate-photo
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase secrets set ANTHROPIC_API_KEY=<ключ>   # или в панели Supabase: Edge Functions → Secrets
+npx supabase functions deploy estimate-photo
 ```
 
-Без адреса в development-сборке работает демо-заглушка с явно помеченными примерами, а в релизной кнопки «Фото еды» нет. Формат запроса и ответа описан в `src/services/photo/parse.ts`.
+Необязательные секреты: `PHOTO_MODEL` (по умолчанию `claude-opus-5-5`) и `PHOTO_EFFORT` (`low` по умолчанию, `medium` или `high`: точнее, но дольше и дороже). Новые значения секретов функция видит сразу, без повторного деплоя.
+
+Затем укажите приложению адрес функции и publishable-ключ проекта (Project Settings → API Keys; этот ключ рассчитан на то, чтобы лежать в приложении):
+
+```bash
+EXPO_PUBLIC_PHOTO_ENDPOINT=https://<project-ref>.supabase.co/functions/v1/estimate-photo
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Локально — в `.env`, для сборок EAS — в переменных окружения проекта EAS.
+
+Пока в приложении нет аккаунтов, функция ограничивает только частые повторы с одного адреса. Поэтому задайте месячный лимит расходов в Claude Console: это настоящий потолок трат, пока у каждого человека не появится своя квота.
+
+Если модель отклонит фото по правилам безопасности, API само повторит запрос на рекомендованной запасной модели (`fallbacks: "default"`); если откажет и она, приложение покажет «еды не нашлось».
+
+Проверка функции: `deno test`, `deno lint` и `deno check index.ts` в папке функции (их же запускает CI).
 
 ## Структура
 
@@ -63,6 +87,7 @@ src/
   stores/        состояние сессии (Zustand)
   ui/            тема и общие компоненты
 drizzle/         сгенерированные миграции (не править руками)
+supabase/        серверная функция распознавания фото (Deno)
 __tests__/       тесты
 test-utils/      тестовая база (sql.js), обёртки для экранов, заглушки expo-router и expo-camera
 ```
