@@ -65,6 +65,13 @@ export default function RootLayout() {
                 name="index"
                 options={{
                   title: t('diary.title'),
+                  headerLeft: () => (
+                    <Button
+                      variant="ghost"
+                      title={t('diary.stats')}
+                      onPress={() => router.push('/stats')}
+                    />
+                  ),
                   headerRight: () => (
                     <Button
                       variant="ghost"
@@ -76,6 +83,7 @@ export default function RootLayout() {
               />
               <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
               <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
+              <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
               <Stack.Screen name="entry/new" options={{ title: t('entry.newTitle') }} />
               <Stack.Screen
                 name="entry/[id]"

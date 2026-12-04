@@ -63,6 +63,14 @@ export function formatDay(date: LocalDate, today: LocalDate, locale: string): st
   return `${day}, ${weekday}`;
 }
 
+/** "3 дек., ср": a compact day label for lists of many days. */
+export function formatShortDay(date: LocalDate, locale: string): string {
+  const d = fromLocalDate(date);
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d);
+  return `${day}, ${weekday}`;
+}
+
 /** Meal that most people would log at this time of day. */
 export function defaultMealFor(date: Date): Meal {
   const h = date.getHours();

@@ -9,6 +9,7 @@ import {
   copyEntries,
   deleteEntry,
   getEntry,
+  listDailyTotals,
   listEntriesByDate,
   listRecentEntries,
   updateEntry,
@@ -65,6 +66,8 @@ export const queryKeys = {
   diary: (userId: string, date: LocalDate) => ['diary', userId, date] as const,
   entry: (id: string) => ['entry', id] as const,
   recent: (userId: string, query: string) => ['diary', userId, 'recent', query] as const,
+  dailyTotals: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['diary', userId, 'totals', from, to] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   foodAll: ['food'] as const,
@@ -192,6 +195,17 @@ export function useRecentEntries(query: string) {
   return useQuery({
     queryKey: queryKeys.recent(userId, query),
     queryFn: () => listRecentEntries(db, userId, query),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Per-day totals for the statistics screen. Under the diary key, so new entries refresh it. */
+export function useDailyTotals(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.dailyTotals(userId, from, to),
+    queryFn: () => listDailyTotals(db, userId, from, to),
     placeholderData: keepPreviousData,
   });
 }

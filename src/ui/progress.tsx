@@ -1,5 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ColorValue } from 'react-native';
 
+import { formatNum } from '@/lib/format';
+
+import { AppText } from './primitives';
 import { useColors } from './theme';
 
 interface ProgressBarProps {
@@ -26,6 +30,31 @@ export function ProgressBar({ value, max, color, height = 8 }: ProgressBarProps)
   );
 }
 
+/** One macronutrient against its target: name, bar, "eaten / target г". */
+export function MacroProgress({
+  label,
+  eaten,
+  target,
+  color,
+}: {
+  label: string;
+  eaten: number;
+  target: number;
+  color: ColorValue;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.macro}>
+      <AppText variant="caption">{label}</AppText>
+      <ProgressBar value={eaten} max={target} color={color} height={6} />
+      <AppText variant="caption">
+        {t('diary.macroProgress', { eaten: formatNum(eaten), target: formatNum(target) })}
+      </AppText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   track: { overflow: 'hidden', width: '100%' },
+  macro: { flex: 1, gap: 4 },
 });

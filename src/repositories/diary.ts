@@ -1,4 +1,6 @@
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
+
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { diaryEntries, foods, type DiaryEntry } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
@@ -155,4 +157,46 @@ export async function copyEntries(
   });
   if (rows.length > 0) await db.insert(diaryEntries).values(rows);
   return rows;
+}
+
+/** Totals of one diary day. */
+export interface DayTotals {
+  localDate: LocalDate;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  entries: number;
+}
+
+/** Per-day totals for the days in [from, to] that have entries, oldest first. */
+export async function listDailyTotals(
+  db: Db,
+  userId: string,
+  from: LocalDate,
+  to: LocalDate,
+): Promise<DayTotals[]> {
+  const total = (column: AnySQLiteColumn) =>
+    sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
+  return db
+    .select({
+      localDate: diaryEntries.localDate,
+      kcal: total(diaryEntries.kcal),
+      protein: total(diaryEntries.protein),
+      fat: total(diaryEntries.fat),
+      carbs: total(diaryEntries.carbs),
+      entries: sql<number>`count(*)`.mapWith(Number),
+    })
+    .from(diaryEntries)
+    .where(
+      and(
+        eq(diaryEntries.userId, userId),
+        isNull(diaryEntries.deletedAt),
+        gte(diaryEntries.localDate, from),
+        lte(diaryEntries.localDate, to),
+      ),
+    )
+    .groupBy(diaryEntries.localDate)
+    .orderBy(asc(diaryEntries.localDate))
+    .all();
 }
