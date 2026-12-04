@@ -15,6 +15,7 @@ import type { Db } from '@/repositories/types';
 import {
   addWeight,
   deleteWeight,
+  firstWeight,
   latestWeight,
   listWeights,
   setWeightForDay,
@@ -79,6 +80,16 @@ describe('weight', () => {
     await addWeight(db, 'u1', 79.8, '2026-12-02');
     await addWeight(db, 'u2', 60, '2026-12-05');
     expect((await latestWeight(db, 'u1'))?.weightKg).toBe(79.4);
+  });
+
+  it('returns the first weight by day, skipping deleted ones', async () => {
+    expect(await firstWeight(db, 'u1')).toBeNull();
+    const gone = await addWeight(db, 'u1', 82, '2026-11-20');
+    await addWeight(db, 'u1', 79.4, '2026-12-03');
+    await addWeight(db, 'u1', 80, '2026-12-01');
+    await addWeight(db, 'u2', 90, '2026-11-01');
+    await deleteWeight(db, gone.id);
+    expect((await firstWeight(db, 'u1'))?.weightKg).toBe(80);
   });
 });
 

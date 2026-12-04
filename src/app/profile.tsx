@@ -3,7 +3,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDeleteWeight, useLogWeight, useProfile, useWeights } from '@/data/hooks';
+import {
+  useDeleteWeight,
+  useFirstWeight,
+  useLogWeight,
+  useProfile,
+  useWeights,
+} from '@/data/hooks';
 import type { Profile, WeightLog } from '@/db/schema';
 import { validateBody } from '@/domain/nutrition';
 import {
@@ -24,14 +30,23 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const profile = useProfile();
   const weights = useWeights();
-  if (profile.isPending || weights.isPending) return <CenterMessage loading />;
-  if (profile.isError || weights.isError || !profile.data) {
+  const first = useFirstWeight();
+  if (profile.isPending || weights.isPending || first.isPending) return <CenterMessage loading />;
+  if (profile.isError || weights.isError || first.isError || !profile.data) {
     return <CenterMessage>{t('common.loadError')}</CenterMessage>;
   }
-  return <ProfileView profile={profile.data} weights={weights.data} />;
+  return <ProfileView profile={profile.data} weights={weights.data} first={first.data} />;
 }
 
-function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLog[] }) {
+function ProfileView({
+  profile,
+  weights,
+  first,
+}: {
+  profile: Profile;
+  weights: WeightLog[];
+  first: WeightLog | null;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const log = useLogWeight();
@@ -45,7 +60,7 @@ function ProfileView({ profile, weights }: { profile: Profile; weights: WeightLo
   const kg = parseNumber(input);
   const valid =
     kg != null && validateBody({ ageYears: 30, heightCm: 170, weightKg: kg }).length === 0;
-  const total = totalChange(weights);
+  const total = totalChange(latest, first);
   const goal = weightGoalProgress(profile, latest?.weightKg ?? null);
 
   const submit = () => {

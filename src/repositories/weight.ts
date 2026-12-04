@@ -30,6 +30,17 @@ export async function latestWeight(db: Db, userId: string): Promise<WeightLog | 
   return row ?? null;
 }
 
+/** Earliest weight by day, then by time of logging: where the person started. */
+export async function firstWeight(db: Db, userId: string): Promise<WeightLog | null> {
+  const row = await db
+    .select()
+    .from(weightLogs)
+    .where(and(eq(weightLogs.userId, userId), isNull(weightLogs.deletedAt)))
+    .orderBy(asc(weightLogs.localDate), asc(weightLogs.createdAt))
+    .get();
+  return row ?? null;
+}
+
 /** Weight log, newest day first. */
 export async function listWeights(db: Db, userId: string, limit = 60): Promise<WeightLog[]> {
   return db
