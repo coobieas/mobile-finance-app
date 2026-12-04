@@ -81,6 +81,10 @@ export const foods = sqliteTable(
     protein100: real('protein_100').notNull(),
     fat100: real('fat_100').notNull(),
     carbs100: real('carbs_100').notNull(),
+    /** Fiber, sugars and salt per 100 g; null when the label or the person did not give them. */
+    fiber100: real('fiber_100'),
+    sugar100: real('sugar_100'),
+    salt100: real('salt_100'),
     isLiquid: integer('is_liquid', { mode: 'boolean' }).notNull().default(false),
     /** Recipes only: weight of the finished dish, g (cooking changes it); null = sum of items. */
     yieldGrams: real('yield_grams'),
@@ -132,6 +136,10 @@ export const diaryEntries = sqliteTable(
     protein: real('protein').notNull().default(0),
     fat: real('fat').notNull().default(0),
     carbs: real('carbs').notNull().default(0),
+    /** Fiber, sugars and salt, g; null when unknown (not zero). */
+    fiber: real('fiber'),
+    sugar: real('sugar'),
+    salt: real('salt'),
     method: text('method', { enum: entryMethodValues }).notNull(),
   },
   (t) => [index('diary_entries_user_date_idx').on(t.userId, t.localDate)],
@@ -204,6 +212,9 @@ export const mealSetItems = sqliteTable(
     protein: real('protein').notNull().default(0),
     fat: real('fat').notNull().default(0),
     carbs: real('carbs').notNull().default(0),
+    fiber: real('fiber'),
+    sugar: real('sugar'),
+    salt: real('salt'),
     method: text('method', { enum: entryMethodValues }).notNull(),
   },
   (t) => [index('meal_set_items_set_idx').on(t.setId)],

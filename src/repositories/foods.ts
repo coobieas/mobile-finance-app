@@ -11,7 +11,8 @@ import type { Db } from './types';
 export type FoodInput = Pick<
   Food,
   'name' | 'brand' | 'kcal100' | 'protein100' | 'fat100' | 'carbs100'
-> & { barcode?: string | null };
+> &
+  Partial<Pick<Food, 'fiber100' | 'sugar100' | 'salt100'>> & { barcode?: string | null };
 
 export interface PortionInput {
   label: string;
@@ -43,6 +44,9 @@ export async function createFood(
     protein100: input.protein100,
     fat100: input.fat100,
     carbs100: input.carbs100,
+    fiber100: input.fiber100 ?? null,
+    sugar100: input.sugar100 ?? null,
+    salt100: input.salt100 ?? null,
     isLiquid: false,
     yieldGrams: null,
     servings: null,
@@ -74,6 +78,9 @@ export async function updateFood(
       protein100: input.protein100,
       fat100: input.fat100,
       carbs100: input.carbs100,
+      fiber100: input.fiber100 ?? null,
+      sugar100: input.sugar100 ?? null,
+      salt100: input.salt100 ?? null,
       updatedAt: nowIso(now),
     })
     .where(eq(foods.id, id));
@@ -202,6 +209,9 @@ async function saveOffProductNow(
     protein100: product.per100.protein100,
     fat100: product.per100.fat100,
     carbs100: product.per100.carbs100,
+    fiber100: product.per100.fiber100 ?? null,
+    sugar100: product.per100.sugar100 ?? null,
+    salt100: product.per100.salt100 ?? null,
     isLiquid: product.isLiquid,
     updatedAt: ts,
   };

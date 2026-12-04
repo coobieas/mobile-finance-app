@@ -29,6 +29,9 @@ describe('validateEntry', () => {
       protein: 9,
       fat: 0,
       carbs: 0,
+      fiber: null,
+      sugar: null,
+      salt: null,
       method: 'manual',
     });
   });
@@ -85,6 +88,9 @@ describe('validateEntry', () => {
       protein: 0,
       fat: 0,
       carbs: 0,
+      fiber: null,
+      sugar: null,
+      salt: null,
       method: 'quick',
     });
   });
@@ -113,6 +119,9 @@ describe('draftFromEntry', () => {
       protein: 0,
       fat: 0,
       carbs: 0,
+      fiber: null,
+      sugar: 2,
+      salt: 0.35,
     } as DiaryEntry;
     expect(draftFromEntry(entry)).toEqual({
       meal: 'dinner',
@@ -124,6 +133,9 @@ describe('draftFromEntry', () => {
       protein: '',
       fat: '',
       carbs: '',
+      fiber: '',
+      sugar: '2',
+      salt: '0,35',
     });
   });
 });

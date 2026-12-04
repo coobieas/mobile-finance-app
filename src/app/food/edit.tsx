@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useDeleteFood, useEditableFood, useSaveFood } from '@/data/hooks';
+import { EXTRAS } from '@/domain/nutrition';
 import {
   draftFromFood,
   emptyFoodDraft,
@@ -150,6 +151,19 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
           {t('entry.mismatch', { value: formatNum(mismatch) })}
         </AppText>
       ) : null}
+      <AppText variant="caption">{t('food.extrasHint')}</AppText>
+      <View style={styles.row}>
+        {EXTRAS.map((key) => (
+          <Field
+            key={key}
+            label={t(`food.${key}`)}
+            value={draft[key]}
+            onChangeText={(v) => set({ [key]: v })}
+            error={errorFor(key)}
+            {...numeric}
+          />
+        ))}
+      </View>
 
       <SectionTitle>{t('food.portions')}</SectionTitle>
       <AppText variant="caption">{t('food.portionsHint')}</AppText>

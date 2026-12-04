@@ -3,15 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { mealValues, type Meal } from '@/db/schema';
-import type { Nutrients } from '@/domain/nutrition';
+import { allExtras, type Extra, type Nutrients } from '@/domain/nutrition';
 import { formatNum, numToInput, parseNumber } from '@/lib/format';
 import { Field, Segmented } from '@/ui/form';
 import { AppText, Button, Card } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
+import { ExtrasLine } from '@/features/nutrients/ExtrasLine';
 import { entryName, nutritionFor, type FoodDetails } from './model';
 
-export interface PortionValues extends Nutrients {
+export interface PortionValues extends Omit<Nutrients, Extra>, Record<Extra, number | null> {
   meal: Meal;
   grams: number;
 }
@@ -116,13 +117,14 @@ export function PortionForm({
           {t('diary.macros.protein')} {formatNum(n.protein, 1)} · {t('diary.macros.fat')}{' '}
           {formatNum(n.fat, 1)} · {t('diary.macros.carbs')} {formatNum(n.carbs, 1)}
         </AppText>
+        <ExtrasLine values={n} testID="portion-extras" />
       </Card>
 
       {submitError ? <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText> : null}
 
       <Button
         title={submitLabel}
-        onPress={() => valid && onSubmit({ meal, grams: g, ...n })}
+        onPress={() => valid && onSubmit({ meal, grams: g, ...n, ...allExtras(n) })}
         disabled={!valid}
         loading={submitting}
       />

@@ -1,8 +1,18 @@
 import type { Food, FoodPortion } from '@/db/schema';
-import { forGrams, macroMismatch, type Nutrients, type Per100 } from '@/domain/nutrition';
+import {
+  EXTRAS,
+  forGrams,
+  macroMismatch,
+  per100Of,
+  type Extra,
+  type Nutrients,
+  type Per100,
+} from '@/domain/nutrition';
 import { numToInput, parseNumber } from '@/lib/format';
 import type { FoodRef } from '@/lib/food-ref';
 import type { FoodInput, PortionInput } from '@/repositories/foods';
+
+import { extraToInput, parseExtra } from '@/features/nutrients/format';
 
 /** A food ready to be logged, whatever its source (user food now; built-in base and OFF later). */
 export interface FoodDetails {
@@ -27,12 +37,7 @@ export function detailsFromFood(food: Food, portions: FoodPortion[]): FoodDetail
     fromOff: food.source === 'off',
     name: food.name,
     brand: food.brand,
-    per100: {
-      kcal100: food.kcal100,
-      protein100: food.protein100,
-      fat100: food.fat100,
-      carbs100: food.carbs100,
-    },
+    per100: per100Of(food),
     portions: portions.map((p) => ({ label: p.label, grams: p.grams })),
   };
 }
@@ -60,11 +65,26 @@ export interface FoodDraft {
   protein: string;
   fat: string;
   carbs: string;
+  /** Optional: empty means not on the label. */
+  fiber: string;
+  sugar: string;
+  salt: string;
   portions: { label: string; grams: string }[];
 }
 
 export function emptyFoodDraft(name = ''): FoodDraft {
-  return { name, brand: '', kcal: '', protein: '', fat: '', carbs: '', portions: [] };
+  return {
+    name,
+    brand: '',
+    kcal: '',
+    protein: '',
+    fat: '',
+    carbs: '',
+    fiber: '',
+    sugar: '',
+    salt: '',
+    portions: [],
+  };
 }
 
 export function draftFromFood(food: Food, portions: FoodPortion[]): FoodDraft {
@@ -75,6 +95,9 @@ export function draftFromFood(food: Food, portions: FoodPortion[]): FoodDraft {
     protein: numToInput(food.protein100),
     fat: numToInput(food.fat100),
     carbs: numToInput(food.carbs100),
+    fiber: extraToInput('fiber', food.fiber100),
+    sugar: extraToInput('sugar', food.sugar100),
+    salt: extraToInput('salt', food.salt100),
     portions: portions.map((p) => ({ label: p.label, grams: numToInput(p.grams) })),
   };
 }
@@ -84,9 +107,11 @@ export type FoodErrorCode =
   | 'kcal_out_of_range'
   | 'macro_out_of_range'
   | 'macros_over_100'
+  | 'extra_out_of_range'
   | 'portion_invalid';
 
-export type FoodField = 'name' | 'kcal' | 'protein' | 'fat' | 'carbs' | 'macros' | 'portions';
+export type FoodField =
+  'name' | 'kcal' | 'protein' | 'fat' | 'carbs' | 'macros' | Extra | 'portions';
 export type FoodErrors = Partial<Record<FoodField, FoodErrorCode>>;
 
 /** Pure fat has about 900 kcal per 100 g; a little headroom for rounding on labels. */
@@ -117,6 +142,13 @@ export function validateFood(draft: FoodDraft):
   if (macros.protein + macros.fat + macros.carbs > MAX_MACROS_SUM)
     errors.macros = 'macros_over_100';
 
+  const extras: Record<Extra, number | null> = { fiber: null, sugar: null, salt: null };
+  for (const extra of EXTRAS) {
+    const parsed = parseExtra(draft[extra], 100);
+    if ('error' in parsed) errors[extra] = 'extra_out_of_range';
+    else extras[extra] = parsed.value;
+  }
+
   const portions: PortionInput[] = [];
   for (const p of draft.portions) {
     const label = p.label.trim();
@@ -139,6 +171,9 @@ export function validateFood(draft: FoodDraft):
         protein100: macros.protein,
         fat100: macros.fat,
         carbs100: macros.carbs,
+        fiber100: extras.fiber,
+        sugar100: extras.sugar,
+        salt100: extras.salt,
       },
       portions,
     },
