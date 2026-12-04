@@ -60,9 +60,10 @@ describe('weight history', () => {
     expect(withChanges(logs).map((r) => r.change)).toEqual([-0.6, -0.6, null]);
   });
 
-  it('sums the change over the period', () => {
-    expect(totalChange(logs)).toBe(-1.2);
-    expect(totalChange(logs.slice(0, 1))).toBeNull();
+  it('counts the change from the first weighing to the latest', () => {
+    expect(totalChange(logs[0], logs[2])).toBe(-1.2);
+    expect(totalChange(logs[0], logs[0])).toBeNull();
+    expect(totalChange(null, null)).toBeNull();
   });
 
   it('formats changes with a sign and a decimal comma', () => {
