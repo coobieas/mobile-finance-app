@@ -1,0 +1,18 @@
+// Maven Central answers busy CI machines with 429 Too Many Requests, and Gradle stops at the
+// first repository that fails instead of trying the next. Google's mirror of Maven Central
+// serves the same files, so every build here (included builds too) reads from it instead.
+def central = 'https://repo.maven.apache.org/maven2'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def useMirror = { RepositoryHandler repos ->
+  repos.withType(MavenArtifactRepository).configureEach { repo ->
+    if (repo.url.toString().startsWith(central)) repo.url = uri(mirror)
+  }
+}
+beforeSettings { settings ->
+  useMirror(settings.pluginManagement.repositories)
+  useMirror(settings.dependencyResolutionManagement.repositories)
+}
+beforeProject { project ->
+  useMirror(project.buildscript.repositories)
+  useMirror(project.repositories)
+}

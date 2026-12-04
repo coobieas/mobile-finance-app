@@ -27,6 +27,10 @@ jobs:
           java-version: 17
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
+      # Maven Central turns busy CI machines away with 429 Too Many Requests; read it from
+      # Google's mirror instead (see the script). Placed in init.d so included builds get it too.
+      - name: Use a Maven Central mirror
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/central-mirror.gradle ~/.gradle/init.d/
       - name: Build the release APK (arm64 phones)
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
