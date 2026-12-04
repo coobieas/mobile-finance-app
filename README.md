@@ -46,7 +46,7 @@ npx eas-cli@latest build --profile development --platform android
 EXPO_PUBLIC_PHOTO_ENDPOINT=https://<project>.supabase.co/functions/v1/estimate-photo
 ```
 
-Без адреса в development-сборке работает демо-заглушка с явно помеченными примерами, а в релизной экран сообщает, что распознавание не подключено. Формат запроса и ответа описан в `src/services/photo/parse.ts`.
+Без адреса в development-сборке работает демо-заглушка с явно помеченными примерами, а в релизной кнопки «Фото еды» нет. Формат запроса и ответа описан в `src/services/photo/parse.ts`.
 
 ## Структура
 

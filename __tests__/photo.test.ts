@@ -68,15 +68,15 @@ describe('createPhotoClient', () => {
     expect(url).toBe('https://example.test/estimate');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ image: IMAGE, locale: 'ru' });
-    expect(client.demo).toBe(false);
+    expect(client).toMatchObject({ demo: false, available: true });
   });
 
   it('explains failures', async () => {
     const make = (fetch: typeof globalThis.fetch) =>
       createPhotoClient({ endpoint: 'https://example.test/estimate', fetch });
-    expect(await kindOf(createPhotoClient({ endpoint: '' }).estimate(IMAGE))).toBe(
-      'not_configured',
-    );
+    const unconfigured = createPhotoClient({ endpoint: '' });
+    expect(unconfigured.available).toBe(false);
+    expect(await kindOf(unconfigured.estimate(IMAGE))).toBe('not_configured');
     expect(await kindOf(make(respond(200, { items: [] })).estimate(IMAGE))).toBe('nothing_found');
     expect(await kindOf(make(respond(413, {})).estimate(IMAGE))).toBe('too_large');
     expect(await kindOf(make(respond(429, {})).estimate(IMAGE))).toBe('rate_limited');
@@ -113,7 +113,7 @@ describe('createPhotoClient', () => {
 
   it('has a demo stand-in that says it is one', async () => {
     const demo = createDemoPhotoClient({ delayMs: 0 });
-    expect(demo.demo).toBe(true);
+    expect(demo).toMatchObject({ demo: true, available: true });
     const { items } = await demo.estimate(IMAGE);
     expect(items.every((i) => i.name.startsWith('Пример'))).toBe(true);
   });
