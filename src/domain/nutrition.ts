@@ -1,0 +1,168 @@
+/**
+ * Daily calorie and macro targets.
+ * BMR: Mifflin–St Jeor. TDEE = BMR × activity factor. Goal adjusts TDEE.
+ * Pure TypeScript, no React or database imports, fully unit-tested.
+ */
+
+export type Sex = 'male' | 'female';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'high' | 'very_high';
+export type Goal = 'lose' | 'maintain' | 'gain';
+
+export const ACTIVITY_FACTORS: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  high: 1.725,
+  very_high: 1.9,
+};
+
+/** Multipliers applied to TDEE: −17.5% to lose (middle of 15–20%), +12.5% to gain (middle of 10–15%). */
+export const GOAL_FACTORS: Record<Goal, number> = {
+  lose: 0.825,
+  maintain: 1,
+  gain: 1.125,
+};
+
+/** Lowest daily target we suggest without an explicit user override. */
+export const MIN_KCAL: Record<Sex, number> = { female: 1200, male: 1500 };
+
+export const KCAL_PER_GRAM = { protein: 4, fat: 9, carbs: 4 } as const;
+
+/** Protein grams per kg of body weight, by goal. */
+export const PROTEIN_G_PER_KG: Record<Goal, number> = { lose: 2.0, maintain: 1.6, gain: 1.8 };
+
+/** Share of calories from fat. */
+export const FAT_SHARE = 0.28;
+
+export const MIN_AGE = 18;
+
+export interface BodyParams {
+  sex: Sex;
+  ageYears: number;
+  heightCm: number;
+  weightKg: number;
+  activity: ActivityLevel;
+  goal: Goal;
+}
+
+export interface Targets {
+  bmr: number;
+  tdee: number;
+  kcal: number;
+  proteinG: number;
+  fatG: number;
+  carbsG: number;
+  /** true when the goal-adjusted value was raised to the safety minimum. */
+  clampedToMinimum: boolean;
+}
+
+export type ValidationIssue =
+  'age_under_min' | 'age_out_of_range' | 'height_out_of_range' | 'weight_out_of_range';
+
+/** Rejects values that are almost certainly typos and minors (no weight-loss plans under 18). */
+export function validateBody(
+  params: Pick<BodyParams, 'ageYears' | 'heightCm' | 'weightKg'>,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (params.ageYears < MIN_AGE) issues.push('age_under_min');
+  else if (params.ageYears > 100) issues.push('age_out_of_range');
+  if (params.heightCm < 120 || params.heightCm > 230) issues.push('height_out_of_range');
+  if (params.weightKg < 35 || params.weightKg > 300) issues.push('weight_out_of_range');
+  return issues;
+}
+
+export function bmr({
+  sex,
+  ageYears,
+  heightCm,
+  weightKg,
+}: Omit<BodyParams, 'activity' | 'goal'>): number {
+  const s = sex === 'male' ? 5 : -161;
+  return 10 * weightKg + 6.25 * heightCm - 5 * ageYears + s;
+}
+
+export function tdee(params: Omit<BodyParams, 'goal'>): number {
+  return bmr(params) * ACTIVITY_FACTORS[params.activity];
+}
+
+/** Rounds calories to the nearest 10 so targets look intentional, not falsely precise. */
+const round10 = (n: number) => Math.round(n / 10) * 10;
+
+export function macrosFor(
+  kcal: number,
+  weightKg: number,
+  goal: Goal,
+): Pick<Targets, 'proteinG' | 'fatG' | 'carbsG'> {
+  const proteinG = Math.round(weightKg * PROTEIN_G_PER_KG[goal]);
+  const fatG = Math.round((kcal * FAT_SHARE) / KCAL_PER_GRAM.fat);
+  const rest = kcal - proteinG * KCAL_PER_GRAM.protein - fatG * KCAL_PER_GRAM.fat;
+  const carbsG = Math.max(0, Math.round(rest / KCAL_PER_GRAM.carbs));
+  return { proteinG, fatG, carbsG };
+}
+
+export function calculateTargets(params: BodyParams): Targets {
+  const b = bmr(params);
+  const t = tdee(params);
+  const adjusted = round10(t * GOAL_FACTORS[params.goal]);
+  const min = MIN_KCAL[params.sex];
+  const kcal = Math.max(adjusted, min);
+  return {
+    bmr: Math.round(b),
+    tdee: Math.round(t),
+    kcal,
+    ...macrosFor(kcal, params.weightKg, params.goal),
+    clampedToMinimum: adjusted < min,
+  };
+}
+
+export interface Nutrients {
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
+export interface Per100 {
+  kcal100: number;
+  protein100: number;
+  fat100: number;
+  carbs100: number;
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Nutrition of `grams` of a food given per-100 g values. */
+export function forGrams(food: Per100, grams: number): Nutrients {
+  const k = grams / 100;
+  return {
+    kcal: Math.round(food.kcal100 * k),
+    protein: round1(food.protein100 * k),
+    fat: round1(food.fat100 * k),
+    carbs: round1(food.carbs100 * k),
+  };
+}
+
+export function sumNutrients(items: Nutrients[]): Nutrients {
+  const total = items.reduce(
+    (acc, n) => ({
+      kcal: acc.kcal + n.kcal,
+      protein: acc.protein + n.protein,
+      fat: acc.fat + n.fat,
+      carbs: acc.carbs + n.carbs,
+    }),
+    { kcal: 0, protein: 0, fat: 0, carbs: 0 },
+  );
+  return {
+    kcal: Math.round(total.kcal),
+    protein: round1(total.protein),
+    fat: round1(total.fat),
+    carbs: round1(total.carbs),
+  };
+}
+
+/** Calories implied by macros; used to warn when a manual entry's numbers don't add up. */
+export function kcalFromMacros(n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>): number {
+  return (
+    n.protein * KCAL_PER_GRAM.protein + n.fat * KCAL_PER_GRAM.fat + n.carbs * KCAL_PER_GRAM.carbs
+  );
+}

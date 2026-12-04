@@ -10,8 +10,8 @@ describe('i18n', () => {
 
   it('has a label for every meal', () => {
     for (const meal of mealValues) {
-      const label = i18n.t(`today.meals.${meal}`);
-      expect(label).not.toBe(`today.meals.${meal}`);
+      const label = i18n.t(`diary.meals.${meal}`);
+      expect(label).not.toBe(`diary.meals.${meal}`);
     }
   });
 });

@@ -1,0 +1,151 @@
+import { fireEvent, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+
+import DiaryScreen from '@/app/index';
+import type { Meal } from '@/db/schema';
+import { addDays, toLocalDate } from '@/lib/local-date';
+import * as diaryRepository from '@/repositories/diary';
+import { addEntry } from '@/repositories/diary';
+import { saveProfile } from '@/repositories/profile';
+import type { Db } from '@/repositories/types';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+let db: Db;
+
+async function seedProfile() {
+  await saveProfile(db, {
+    userId: TEST_USER,
+    sex: 'male',
+    birthDate: '1990-01-01',
+    heightCm: 180,
+    activityLevel: 'moderate',
+    goal: 'maintain',
+    targetKcal: 2000,
+    proteinG: 120,
+    fatG: 60,
+    carbsG: 240,
+    macrosCustom: false,
+  });
+}
+
+function entry(localDate: string, name: string, kcal: number, meal: Meal = 'breakfast') {
+  return addEntry(db, {
+    userId: TEST_USER,
+    localDate,
+    eatenAt: new Date().toISOString(),
+    meal,
+    foodRef: null,
+    name,
+    grams: 200,
+    kcal,
+    protein: 10,
+    fat: 5,
+    carbs: 30,
+    method: 'manual',
+  });
+}
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+});
+
+describe('DiaryScreen', () => {
+  it('sends a new user to onboarding', async () => {
+    await renderWithApp(<DiaryScreen />, db);
+    expect(await screen.findByText('redirect:/onboarding')).toBeTruthy();
+  });
+
+  it('shows the four meals, entries and day totals', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    await entry(today, 'Овсянка', 350);
+    await entry(today, 'Суп', 250, 'lunch');
+    await renderWithApp(<DiaryScreen />, db);
+
+    expect(await screen.findByText('Овсянка')).toBeTruthy();
+    for (const label of ['Завтрак', 'Обед', 'Ужин', 'Перекус']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.getByText('Сегодня')).toBeTruthy();
+    expect(screen.getByTestId('eaten-kcal')).toHaveTextContent('600');
+    expect(screen.getByTestId('left-kcal')).toHaveTextContent('1400');
+    expect(screen.getByText('Осталось')).toBeTruthy();
+  });
+
+  it('says "сверх нормы" when the day is over target', async () => {
+    await seedProfile();
+    await entry(toLocalDate(), 'Торт', 2300);
+    await renderWithApp(<DiaryScreen />, db);
+
+    expect(await screen.findByText('Сверх нормы')).toBeTruthy();
+    expect(screen.getByTestId('left-kcal')).toHaveTextContent('300');
+  });
+
+  it("waits for the day's entries instead of showing an empty day", async () => {
+    await seedProfile();
+    await entry(toLocalDate(), 'Яблоко', 80, 'snack');
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const load = diaryRepository.listEntriesByDate;
+    const slow = jest
+      .spyOn(diaryRepository, 'listEntriesByDate')
+      .mockImplementation(async (...args) => {
+        await gate;
+        return load(...args);
+      });
+    try {
+      await renderWithApp(<DiaryScreen />, db);
+      expect(await screen.findByLabelText('Предыдущий день')).toBeTruthy();
+      expect(screen.queryByTestId('eaten-kcal')).toBeNull();
+      expect(screen.queryByLabelText('Добавить: Перекус')).toBeNull();
+
+      release();
+      expect(await screen.findByText('Яблоко')).toBeTruthy();
+      expect(screen.getByTestId('eaten-kcal')).toHaveTextContent('80');
+    } finally {
+      slow.mockRestore();
+    }
+  });
+
+  it('switches to the previous day and back', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 'Вчерашний ужин', 700, 'dinner');
+    await entry(today, 'Сегодняшний завтрак', 300);
+    await renderWithApp(<DiaryScreen />, db);
+
+    expect(await screen.findByText('Сегодняшний завтрак')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Предыдущий день'));
+    expect(await screen.findByText('Вчерашний ужин')).toBeTruthy();
+    expect(screen.getByText('Вчера')).toBeTruthy();
+    expect(screen.queryByText('Сегодняшний завтрак')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Перейти к сегодняшнему дню'));
+    expect(await screen.findByText('Сегодняшний завтрак')).toBeTruthy();
+  });
+
+  it('opens the add screen for a meal and the edit screen for an entry', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    const saved = await entry(today, 'Яблоко', 80, 'snack');
+    await renderWithApp(<DiaryScreen />, db);
+
+    await fireEvent.press(await screen.findByLabelText('Добавить: Перекус'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/entry/new',
+      params: { meal: 'snack', date: today },
+    });
+
+    await fireEvent.press(screen.getByText('Яблоко'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/entry/[id]',
+      params: { id: saved.id },
+    });
+  });
+});

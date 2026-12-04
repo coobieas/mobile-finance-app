@@ -41,10 +41,17 @@ npx eas-cli@latest build --profile development --platform android
 
 ```text
 src/
-  app/          экраны (Expo Router)
-  db/           схема и клиент SQLite
-  i18n/         переводы
-  lib/          даты (local_date), UUID, ссылки на продукты
-drizzle/        сгенерированные миграции (не править руками)
-__tests__/      тесты
+  app/           экраны (Expo Router): дневник, онбординг, запись
+  data/          хуки данных (TanStack Query) и доступ к базе для экранов
+  db/            схема и клиент SQLite
+  domain/        расчёт нормы калорий и БЖУ, без React и базы
+  features/      логика и формы отдельных экранов
+  i18n/          переводы
+  lib/           даты (local_date), UUID, ссылки на продукты, форматирование
+  repositories/  чтение и запись в базу
+  stores/        состояние сессии (Zustand)
+  ui/            тема и общие компоненты
+drizzle/         сгенерированные миграции (не править руками)
+__tests__/       тесты
+test-utils/      тестовая база (sql.js) и обёртки для экранов
 ```

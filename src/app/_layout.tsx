@@ -1,45 +1,90 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, ThemeProvider } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import migrations from '../../drizzle/migrations';
+import { DbProvider } from '@/data/db-context';
 import { db } from '@/db/client';
 import '@/i18n';
+import { getOrCreateLocalUserId } from '@/repositories/meta';
+import { useSession } from '@/stores/session';
+import { Button } from '@/ui/primitives';
+import { darkTheme, lightTheme } from '@/ui/theme';
+
+/** All data is local, so queries never wait for the network and never go stale by themselves. */
+function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { networkMode: 'always', staleTime: Infinity },
+      mutations: { networkMode: 'always' },
+    },
+  });
+}
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const [queryClient] = useState(() => new QueryClient());
+  const dark = useColorScheme() === 'dark';
+  const [queryClient] = useState(createQueryClient);
   const { t } = useTranslation();
   const { success, error } = useMigrations(db, migrations);
+  const userId = useSession((s) => s.userId);
+  const [bootError, setBootError] = useState<Error | null>(null);
 
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.error}>{t('db.error', { message: error.message })}</Text>
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (!success || userId) return;
+    getOrCreateLocalUserId(db).then(useSession.getState().setUserId, setBootError);
+  }, [success, userId]);
 
-  if (!success) {
+  const failure = error ?? bootError;
+  if (failure || !success || !userId) {
+    const color = dark ? '#FFFFFF' : '#000000';
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text>{t('db.migrating')}</Text>
+      <View style={[styles.center, { backgroundColor: dark ? '#000000' : '#FFFFFF' }]}>
+        {failure ? (
+          <Text style={styles.error}>{t('db.error', { message: failure.message })}</Text>
+        ) : (
+          <>
+            <ActivityIndicator />
+            <Text style={{ color }}>{t('db.migrating')}</Text>
+          </>
+        )}
       </View>
     );
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <Stack>
-          <Stack.Screen name="index" options={{ title: t('today.title') }} />
-        </Stack>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <DbProvider db={db}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={dark ? darkTheme : lightTheme}>
+          <Stack>
+            <Stack.Screen
+              name="index"
+              options={{
+                title: t('diary.title'),
+                headerRight: () => (
+                  <Button
+                    variant="ghost"
+                    title={t('diary.profile')}
+                    onPress={() => router.push('/onboarding')}
+                  />
+                ),
+              }}
+            />
+            <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
+            <Stack.Screen
+              name="entry/new"
+              options={{ title: t('entry.newTitle'), presentation: 'modal' }}
+            />
+            <Stack.Screen
+              name="entry/[id]"
+              options={{ title: t('entry.editTitle'), presentation: 'modal' }}
+            />
+          </Stack>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </DbProvider>
   );
 }
 

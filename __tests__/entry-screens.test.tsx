@@ -1,0 +1,140 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
+
+import EditEntryScreen from '@/app/entry/[id]';
+import NewEntryScreen from '@/app/entry/new';
+import { addEntry, getEntry, listEntriesByDate } from '@/repositories/diary';
+import type { Db } from '@/repositories/types';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+const params = useLocalSearchParams as jest.Mock;
+let db: Db;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+});
+
+describe('NewEntryScreen', () => {
+  it('adds a manual entry to the chosen day and meal', async () => {
+    params.mockReturnValue({ meal: 'lunch', date: '2026-11-30' });
+    await renderWithApp(<NewEntryScreen />, db);
+
+    await fireEvent.changeText(screen.getByLabelText('Название'), 'Борщ');
+    await fireEvent.changeText(screen.getByLabelText('Вес порции, г'), '300');
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '180');
+    await fireEvent.changeText(screen.getByLabelText('Белки, г'), '9');
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-11-30');
+    expect(saved).toMatchObject({
+      meal: 'lunch',
+      name: 'Борщ',
+      grams: 300,
+      kcal: 180,
+      protein: 9,
+      method: 'manual',
+      eatenAt: new Date(2026, 10, 30, 12).toISOString(),
+    });
+  });
+
+  it('shows errors instead of saving an incomplete form', async () => {
+    params.mockReturnValue({ meal: 'lunch', date: '2026-11-30' });
+    await renderWithApp(<NewEntryScreen />, db);
+
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+    expect(screen.getByText('Введите название.')).toBeTruthy();
+    expect(screen.getByText('Введите калории.')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('saves quick calories with only a number', async () => {
+    params.mockReturnValue({ meal: 'snack', date: '2026-11-30' });
+    await renderWithApp(<NewEntryScreen />, db);
+
+    await fireEvent(screen.getByLabelText('Быстрые калории'), 'valueChange', true);
+    expect(screen.queryByLabelText('Белки, г')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '250');
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-11-30');
+    expect(saved).toMatchObject({ name: 'Быстрые калории', kcal: 250, method: 'quick' });
+  });
+
+  it('warns when calories do not match the macros', async () => {
+    params.mockReturnValue({});
+    await renderWithApp(<NewEntryScreen />, db);
+
+    await fireEvent.changeText(screen.getByLabelText('Калории, ккал'), '100');
+    await fireEvent.changeText(screen.getByLabelText('Белки, г'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Жиры, г'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Углеводы, г'), '10');
+    expect(screen.getByText('По БЖУ выходит около 170 ккал. Проверьте числа.')).toBeTruthy();
+  });
+});
+
+describe('EditEntryScreen', () => {
+  async function seed() {
+    return addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-01',
+      eatenAt: '2026-12-01T09:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Омлет',
+      grams: 150,
+      kcal: 230,
+      protein: 15,
+      fat: 17,
+      carbs: 2,
+      method: 'manual',
+    });
+  }
+
+  it('edits an entry', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    const kcal = await screen.findByLabelText('Калории, ккал');
+    expect(kcal.props.value).toBe('230');
+    await fireEvent.changeText(kcal, '250');
+    await fireEvent.press(screen.getByLabelText('Обед'));
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({ kcal: 250, meal: 'lunch' });
+  });
+
+  it('deletes an entry after confirmation', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Удалить'));
+    expect(alert).toHaveBeenCalledWith('Удалить запись?', '«Омлет» пропадёт из дневника.', [
+      expect.objectContaining({ style: 'cancel' }),
+      expect.objectContaining({ style: 'destructive' }),
+    ]);
+    const buttons = alert.mock.calls[0][2]!;
+    buttons[1].onPress!();
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toBeNull();
+  });
+
+  it('says so when the entry is gone', async () => {
+    params.mockReturnValue({ id: 'missing' });
+    await renderWithApp(<EditEntryScreen />, db);
+    expect(await screen.findByText('Запись не найдена или уже удалена.')).toBeTruthy();
+  });
+});

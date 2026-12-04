@@ -1,30 +1,298 @@
+import { Redirect, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ColorValue,
+} from 'react-native';
 
-import { mealValues } from '@/db/schema';
-import { toLocalDate } from '@/lib/local-date';
+import { useDiary, useProfile } from '@/data/hooks';
+import { mealValues, type DiaryEntry, type Meal, type Profile } from '@/db/schema';
+import { sumNutrients } from '@/domain/nutrition';
+import { formatDay, formatNum, relativeDay } from '@/lib/format';
+import { addDays, toLocalDate, type LocalDate } from '@/lib/local-date';
+import { useSelectedDate, useSession } from '@/stores/session';
+import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
+import { ProgressBar } from '@/ui/progress';
+import { useColors } from '@/ui/theme';
 
-export default function TodayScreen() {
+export default function DiaryScreen() {
   const { t } = useTranslation();
-  const today = toLocalDate();
+  const profile = useProfile();
+
+  if (profile.isPending) return <CenterMessage loading />;
+  if (profile.isError) return <CenterMessage>{t('common.loadError')}</CenterMessage>;
+  if (!profile.data) return <Redirect href="/onboarding" />;
+  return <Diary profile={profile.data} />;
+}
+
+function Diary({ profile }: { profile: Profile }) {
+  const { t } = useTranslation();
+  const date = useSelectedDate();
+  const diary = useDiary(date);
+  const entries = diary.data ?? [];
+
+  // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment.
+  if (diary.isPending) {
+    return (
+      <ScrollView
+        contentContainerStyle={styles.container}
+        contentInsetAdjustmentBehavior="automatic"
+      >
+        <DayHeader date={date} />
+        <ActivityIndicator style={styles.dayLoading} />
+      </ScrollView>
+    );
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.date}>{today}</Text>
-      <Text style={styles.placeholder}>{t('today.placeholder')}</Text>
+    <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
+      <DayHeader date={date} />
+      <Summary profile={profile} entries={entries} />
+      {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
       {mealValues.map((meal) => (
-        <View key={meal} style={styles.meal}>
-          <Text style={styles.mealTitle}>{t(`today.meals.${meal}`)}</Text>
-        </View>
+        <MealSection
+          key={meal}
+          meal={meal}
+          date={date}
+          entries={entries.filter((e) => e.meal === meal)}
+        />
       ))}
     </ScrollView>
   );
 }
 
+function DayHeader({ date }: { date: LocalDate }) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const setDate = useSession((s) => s.setSelectedDate);
+  const today = toLocalDate();
+  const rel = relativeDay(date, today);
+  const title = rel ? t(`days.${rel}`) : formatDay(date, today, i18n.language);
+  const subtitle = rel ? formatDay(date, today, i18n.language) : null;
+
+  return (
+    <View style={styles.dayHeader}>
+      <ArrowButton
+        label={t('days.previous')}
+        glyph="‹"
+        onPress={() => setDate(addDays(date, -1))}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('days.goToday')}
+        onPress={() => setDate(today)}
+        style={styles.dayTitle}
+      >
+        <AppText variant="heading">{title}</AppText>
+        {subtitle ? (
+          <AppText variant="caption" style={{ color: c.muted }}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </Pressable>
+      <ArrowButton label={t('days.next')} glyph="›" onPress={() => setDate(addDays(date, 1))} />
+    </View>
+  );
+}
+
+function ArrowButton({
+  label,
+  glyph,
+  onPress,
+}: {
+  label: string;
+  glyph: string;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.arrow,
+        { backgroundColor: c.card, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <AppText style={[styles.arrowGlyph, { color: c.primary }]}>{glyph}</AppText>
+    </Pressable>
+  );
+}
+
+function Summary({ profile, entries }: { profile: Profile; entries: DiaryEntry[] }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const total = sumNutrients(entries);
+  const left = profile.targetKcal - total.kcal;
+  const over = left < 0;
+
+  return (
+    <Card>
+      <View style={styles.summaryRow}>
+        <Stat label={t('diary.eaten')} value={formatNum(total.kcal)} testID="eaten-kcal" />
+        <Stat
+          label={over ? t('diary.over') : t('diary.remaining')}
+          value={formatNum(Math.abs(left))}
+          color={over ? c.warning : c.primary}
+          testID="left-kcal"
+        />
+        <Stat label={t('diary.target')} value={formatNum(profile.targetKcal)} />
+      </View>
+      <ProgressBar value={total.kcal} max={profile.targetKcal} height={10} />
+      <View style={styles.macros}>
+        <Macro
+          label={t('diary.macros.protein')}
+          eaten={total.protein}
+          target={profile.proteinG}
+          color={c.protein}
+        />
+        <Macro
+          label={t('diary.macros.fat')}
+          eaten={total.fat}
+          target={profile.fatG}
+          color={c.fat}
+        />
+        <Macro
+          label={t('diary.macros.carbs')}
+          eaten={total.carbs}
+          target={profile.carbsG}
+          color={c.carbs}
+        />
+      </View>
+    </Card>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  color,
+  testID,
+}: {
+  label: string;
+  value: string;
+  color?: ColorValue;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.stat}>
+      <AppText variant="caption">{label}</AppText>
+      <AppText variant="big" style={color ? { color } : undefined} testID={testID}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+function Macro({
+  label,
+  eaten,
+  target,
+  color,
+}: {
+  label: string;
+  eaten: number;
+  target: number;
+  color: ColorValue;
+}) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.macro}>
+      <AppText variant="caption">{label}</AppText>
+      <ProgressBar value={eaten} max={target} color={color} height={6} />
+      <AppText variant="caption">
+        {t('diary.macroProgress', { eaten: formatNum(eaten), target: formatNum(target) })}
+      </AppText>
+    </View>
+  );
+}
+
+function MealSection({
+  meal,
+  date,
+  entries,
+}: {
+  meal: Meal;
+  date: LocalDate;
+  entries: DiaryEntry[];
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const kcal = sumNutrients(entries).kcal;
+  const title = t(`diary.meals.${meal}`);
+
+  return (
+    <Card style={styles.meal}>
+      <View style={styles.mealHeader}>
+        <AppText variant="heading">{title}</AppText>
+        {entries.length > 0 ? (
+          <AppText variant="muted">{t('common.kcal', { value: formatNum(kcal) })}</AppText>
+        ) : null}
+      </View>
+      {entries.map((e) => (
+        <Pressable
+          key={e.id}
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/entry/[id]', params: { id: e.id } })}
+          style={({ pressed }) => [
+            styles.entry,
+            { borderTopColor: c.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <View style={styles.entryText}>
+            <AppText numberOfLines={2}>{e.name}</AppText>
+            {e.grams != null ? (
+              <AppText variant="caption">
+                {t('common.grams', { value: formatNum(e.grams) })}
+              </AppText>
+            ) : null}
+          </View>
+          <AppText>{t('common.kcal', { value: formatNum(e.kcal) })}</AppText>
+        </Pressable>
+      ))}
+      <Button
+        variant="ghost"
+        title={t('diary.add')}
+        accessibilityLabel={t('diary.addTo', { meal: title })}
+        onPress={() => router.push({ pathname: '/entry/new', params: { meal, date } })}
+        style={styles.addButton}
+      />
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12 },
-  date: { fontSize: 13, opacity: 0.6 },
-  placeholder: { fontSize: 15 },
-  meal: { padding: 16, borderRadius: 12, backgroundColor: 'rgba(127,127,127,0.12)' },
-  mealTitle: { fontSize: 17, fontWeight: '600' },
+  container: { padding: 16, gap: 12, paddingBottom: 32 },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dayTitle: { flex: 1, alignItems: 'center' },
+  dayLoading: { marginTop: 24 },
+  arrow: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowGlyph: { fontSize: 28, lineHeight: 32, fontWeight: '600' },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  stat: { alignItems: 'center', flex: 1, gap: 2 },
+  macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  macro: { flex: 1, gap: 4 },
+  meal: { gap: 4 },
+  mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  entry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  entryText: { flex: 1, gap: 2 },
+  addButton: { alignSelf: 'flex-start', marginTop: 4 },
 });

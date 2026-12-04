@@ -1,0 +1,164 @@
+import type { DiaryEntry, EntryMethod, Meal } from '@/db/schema';
+import { forGrams, kcalFromMacros, type Nutrients } from '@/domain/nutrition';
+import { numToInput, parseNumber } from '@/lib/format';
+import { nowIso } from '@/lib/id';
+import { fromLocalDate, type LocalDate } from '@/lib/local-date';
+
+/** Numbers can be typed per portion or per 100 g (as printed on most labels). */
+export type Basis = 'portion' | 'per100';
+
+export interface EntryDraft {
+  meal: Meal;
+  /** "Quick calories": only a number of kcal, no product or macros. */
+  quick: boolean;
+  basis: Basis;
+  name: string;
+  grams: string;
+  kcal: string;
+  protein: string;
+  fat: string;
+  carbs: string;
+}
+
+export function emptyEntryDraft(meal: Meal): EntryDraft {
+  return {
+    meal,
+    quick: false,
+    basis: 'portion',
+    name: '',
+    grams: '',
+    kcal: '',
+    protein: '',
+    fat: '',
+    carbs: '',
+  };
+}
+
+export function draftFromEntry(e: DiaryEntry): EntryDraft {
+  return {
+    meal: e.meal,
+    quick: e.method === 'quick',
+    basis: 'portion',
+    name: e.name,
+    grams: numToInput(e.grams),
+    kcal: numToInput(e.kcal),
+    protein: numToInput(e.protein, true),
+    fat: numToInput(e.fat, true),
+    carbs: numToInput(e.carbs, true),
+  };
+}
+
+export type EntryErrorCode =
+  | 'name_required'
+  | 'kcal_required'
+  | 'kcal_out_of_range'
+  | 'grams_required'
+  | 'grams_out_of_range'
+  | 'macro_out_of_range';
+
+export type EntryField = 'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs';
+export type EntryErrors = Partial<Record<EntryField, EntryErrorCode>>;
+
+export interface EntryValues extends Nutrients {
+  meal: Meal;
+  name: string;
+  grams: number | null;
+  method: Extract<EntryMethod, 'manual' | 'quick'>;
+}
+
+const MAX_GRAMS = 5000;
+const MAX_KCAL = { portion: 10000, per100: 950 } as const;
+const MAX_MACRO = { portion: 1000, per100: 100 } as const;
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Turns the form into values for the diary. In per-100 g mode the weight is required and
+ * nutrition is scaled to the portion. Empty macro fields count as zero.
+ */
+export function validateEntry(
+  draft: EntryDraft,
+  quickName: string,
+): { values: EntryValues; errors: EntryErrors } | { values: null; errors: EntryErrors } {
+  const errors: EntryErrors = {};
+  const basis: Basis = draft.quick ? 'portion' : draft.basis;
+  const name = draft.name.trim();
+  if (!draft.quick && !name) errors.name = 'name_required';
+
+  const kcal = parseNumber(draft.kcal);
+  if (draft.kcal.trim() === '') errors.kcal = 'kcal_required';
+  else if (kcal == null || kcal > MAX_KCAL[basis]) errors.kcal = 'kcal_out_of_range';
+
+  let grams: number | null = null;
+  if (!draft.quick) {
+    if (draft.grams.trim() === '') {
+      if (basis === 'per100') errors.grams = 'grams_required';
+    } else {
+      grams = parseNumber(draft.grams);
+      if (grams == null || grams <= 0 || grams > MAX_GRAMS) errors.grams = 'grams_out_of_range';
+    }
+  }
+
+  const macros = { protein: 0, fat: 0, carbs: 0 };
+  if (!draft.quick) {
+    for (const key of ['protein', 'fat', 'carbs'] as const) {
+      if (draft[key].trim() === '') continue;
+      const n = parseNumber(draft[key]);
+      if (n == null || n > MAX_MACRO[basis]) errors[key] = 'macro_out_of_range';
+      else macros[key] = n;
+    }
+  }
+
+  if (Object.keys(errors).length > 0 || kcal == null) return { values: null, errors };
+
+  const typed = { kcal, ...macros };
+  const nutrients: Nutrients =
+    basis === 'per100' && grams != null
+      ? forGrams(
+          {
+            kcal100: typed.kcal,
+            protein100: typed.protein,
+            fat100: typed.fat,
+            carbs100: typed.carbs,
+          },
+          grams,
+        )
+      : {
+          kcal: Math.round(typed.kcal),
+          protein: round1(typed.protein),
+          fat: round1(typed.fat),
+          carbs: round1(typed.carbs),
+        };
+
+  return {
+    values: {
+      meal: draft.meal,
+      name: draft.quick ? name || quickName : name,
+      grams: draft.quick ? null : grams,
+      ...nutrients,
+      method: draft.quick ? 'quick' : 'manual',
+    },
+    errors: {},
+  };
+}
+
+/**
+ * Calories implied by the typed macros when they disagree with the typed calories by more
+ * than 20 %, otherwise null. Usually a typo, or calories copied from another column.
+ */
+export function macroMismatch(draft: EntryDraft): number | null {
+  if (draft.quick) return null;
+  const kcal = parseNumber(draft.kcal);
+  const protein = parseNumber(draft.protein) ?? 0;
+  const fat = parseNumber(draft.fat) ?? 0;
+  const carbs = parseNumber(draft.carbs) ?? 0;
+  if (kcal == null || protein + fat + carbs === 0) return null;
+  const implied = kcalFromMacros({ protein, fat, carbs });
+  const diff = Math.abs(implied - kcal) / Math.max(implied, kcal, 1);
+  return diff > 0.2 ? Math.round(implied) : null;
+}
+
+/** Entries for today get the current time; entries for another day get its midday. */
+export function eatenAtFor(date: LocalDate, today: LocalDate, now: Date = new Date()): string {
+  return nowIso(date === today ? now : fromLocalDate(date));
+}
