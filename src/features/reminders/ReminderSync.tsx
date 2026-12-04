@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useDiary, useReminderSettings } from '@/data/hooks';
 import { mealValues } from '@/db/schema';
 import { useToday } from '@/lib/use-today';
+import { isFastEndTap } from '@/services/fasting/notifications';
 import { reminderTarget, scheduleReminders } from '@/services/reminders/notifications';
 
 import { planReminders } from './model';
@@ -13,7 +14,8 @@ import { planReminders } from './model';
 /**
  * Keeps the scheduled meal reminders in step with the settings and today's diary (a meal
  * that is already logged gets no reminder), and opens food search for the meal of a tapped
- * reminder. Renders nothing; mounted once in the root layout.
+ * reminder, or the fasting timer for the "target reached" notification. Renders nothing;
+ * mounted once in the root layout.
  */
 export function ReminderSync() {
   const { t } = useTranslation();
@@ -42,9 +44,13 @@ export function ReminderSync() {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     const target = reminderTarget(response);
-    if (!target) return;
-    Notifications.clearLastNotificationResponse();
-    router.push({ pathname: '/food/search', params: target });
+    if (target) {
+      Notifications.clearLastNotificationResponse();
+      router.push({ pathname: '/food/search', params: target });
+    } else if (isFastEndTap(response)) {
+      Notifications.clearLastNotificationResponse();
+      router.push('/fasting');
+    }
   }, [response]);
 
   return null;

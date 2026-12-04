@@ -252,4 +252,17 @@ describe('ReminderSync', () => {
     );
     expect(clearLastNotificationResponse).toHaveBeenCalled();
   });
+
+  it('opens the fasting timer for a tapped "target reached" notification', async () => {
+    setLastResponse(tapResponse('fast-end', {}));
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/fasting'));
+  });
+
+  it('ignores other actions on the fasting notification', async () => {
+    setLastResponse(tapResponse('fast-end', {}, 'expo.modules.notifications.actions.DISMISS'));
+    await renderWithApp(<ReminderSync />, db);
+    // Effects have run once render resolves.
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });

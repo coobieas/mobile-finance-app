@@ -1,10 +1,12 @@
 import {
   AndroidImportance,
   cancelScheduledNotificationAsync,
+  DEFAULT_ACTION_IDENTIFIER,
   getPermissionsAsync,
   scheduleNotificationAsync,
   SchedulableTriggerInputTypes,
   setNotificationChannelAsync,
+  type NotificationResponse,
 } from 'expo-notifications';
 import { Platform } from 'react-native';
 
@@ -41,4 +43,12 @@ export async function scheduleFastEnd(at: Date, texts: FastNotificationTexts): P
 
 export async function cancelFastEnd(): Promise<void> {
   await cancelScheduledNotificationAsync(FAST_NOTIFICATION_ID);
+}
+
+/** Whether the person tapped the "target reached" notification. */
+export function isFastEndTap(response: NotificationResponse | null | undefined): boolean {
+  return (
+    response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
+    response.notification.request.identifier === FAST_NOTIFICATION_ID
+  );
 }
