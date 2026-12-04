@@ -7,9 +7,22 @@ export interface MealReminder {
   time: string;
 }
 
+/** Days of the weigh-in reminder: every day or one weekday (JavaScript `getDay`, 0 = Sunday). */
+export const weighDayValues = ['daily', '1', '2', '3', '4', '5', '6', '0'] as const;
+export type WeighDay = (typeof weighDayValues)[number];
+
+export interface WeighReminder {
+  on: boolean;
+  /** "HH:MM", local time. */
+  time: string;
+  day: WeighDay;
+}
+
 export interface ReminderSettings {
+  /** Meal reminders; the weigh-in reminder has its own switch. */
   enabled: boolean;
   meals: Record<Meal, MealReminder>;
+  weigh: WeighReminder;
 }
 
 export const DEFAULT_REMINDERS: ReminderSettings = {
@@ -20,6 +33,7 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
     dinner: { on: true, time: '19:00' },
     snack: { on: false, time: '16:30' },
   },
+  weigh: { on: false, time: '08:00', day: '1' },
 };
 
 /**
@@ -80,7 +94,16 @@ export function parseReminderSettings(json: string | null): ReminderSettings {
       if (parseTime(value.time)) meals[meal] = { on: value.on, time: value.time };
     }
   }
-  return { enabled: stored.enabled === true, meals };
+  const w = stored.weigh;
+  const weigh =
+    w &&
+    typeof w.on === 'boolean' &&
+    typeof w.time === 'string' &&
+    parseTime(w.time) &&
+    (weighDayValues as readonly unknown[]).includes(w.day)
+      ? { on: w.on, time: w.time, day: w.day }
+      : DEFAULT_REMINDERS.weigh;
+  return { enabled: stored.enabled === true, meals, weigh };
 }
 
 /** The settings with every readable time written as "HH:MM", ready to store. */
@@ -90,7 +113,9 @@ export function normalizeReminders(settings: ReminderSettings): ReminderSettings
     const time = parseTime(meals[meal].time);
     if (time) meals[meal] = { ...meals[meal], time: formatTime(time) };
   }
-  return { ...settings, meals };
+  const weighTime = parseTime(settings.weigh.time);
+  const weigh = weighTime ? { ...settings.weigh, time: formatTime(weighTime) } : settings.weigh;
+  return { ...settings, meals, weigh };
 }
 
 /** Meals whose time does not parse, among those that are switched on. */
@@ -98,36 +123,49 @@ export function invalidTimes(meals: Record<Meal, MealReminder>): Meal[] {
   return mealValues.filter((meal) => meals[meal].on && !parseTime(meals[meal].time));
 }
 
-export interface PlannedReminder {
-  /** Stable per meal and day, so rescheduling replaces rather than duplicates. */
-  id: string;
-  meal: Meal;
-  localDate: LocalDate;
-  at: Date;
+/** Whether the weigh-in reminder is on without a time that can be read. */
+export function weighTimeInvalid(weigh: WeighReminder): boolean {
+  return weigh.on && !parseTime(weigh.time);
 }
+
+/** Identifiers are stable per meal (or weigh-in) and day, so rescheduling replaces them. */
+export type PlannedReminder =
+  | { kind: 'meal'; id: string; meal: Meal; localDate: LocalDate; at: Date }
+  | { kind: 'weigh'; id: string; localDate: LocalDate; at: Date };
 
 /**
  * Reminders from today for REMINDER_DAYS days. Today's are left out once their time has
- * passed or the meal is already in the diary, so nobody is reminded of what they logged.
+ * passed, or once the meal is in the diary or the weight is logged, so nobody is reminded
+ * of what they have already done.
  */
 export function planReminders(
   settings: ReminderSettings,
   now: Date,
   loggedToday: ReadonlySet<Meal>,
+  weighedToday = false,
 ): PlannedReminder[] {
-  if (!settings.enabled) return [];
   const today = toLocalDate(now);
   const planned: PlannedReminder[] = [];
+  const weighTime = settings.weigh.on ? parseTime(settings.weigh.time) : null;
   for (let offset = 0; offset < REMINDER_DAYS; offset++) {
     const localDate = addDays(today, offset);
     const [y, m, d] = localDate.split('-').map(Number);
+    const at = (time: { hour: number; minute: number }) =>
+      new Date(y, m - 1, d, time.hour, time.minute, 0, 0);
     for (const meal of mealValues) {
       const reminder = settings.meals[meal];
-      const time = reminder.on ? parseTime(reminder.time) : null;
+      const time = settings.enabled && reminder.on ? parseTime(reminder.time) : null;
       if (!time) continue;
-      const at = new Date(y, m - 1, d, time.hour, time.minute, 0, 0);
-      if (offset === 0 && (at <= now || loggedToday.has(meal))) continue;
-      planned.push({ id: `meal-${meal}-${localDate}`, meal, localDate, at });
+      const when = at(time);
+      if (offset === 0 && (when <= now || loggedToday.has(meal))) continue;
+      planned.push({ kind: 'meal', id: `meal-${meal}-${localDate}`, meal, localDate, at: when });
+    }
+    if (weighTime) {
+      const when = at(weighTime);
+      const weekday = String(when.getDay());
+      if (settings.weigh.day !== 'daily' && settings.weigh.day !== weekday) continue;
+      if (offset === 0 && (when <= now || weighedToday)) continue;
+      planned.push({ kind: 'weigh', id: `weigh-${localDate}`, localDate, at: when });
     }
   }
   return planned;
