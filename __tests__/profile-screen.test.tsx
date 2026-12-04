@@ -1,0 +1,116 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Alert } from 'react-native';
+
+import ProfileScreen from '@/app/profile';
+import { addDays, toLocalDate } from '@/lib/local-date';
+import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
+import type { Db } from '@/repositories/types';
+import { listWeights, setWeightForDay } from '@/repositories/weight';
+
+import { renderWithApp, TEST_USER } from '../test-utils/render';
+import { resetRouterMock } from '../test-utils/router-mock';
+import { createTestDb } from '../test-utils/test-db';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
+jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock());
+
+let db: Db;
+const today = toLocalDate();
+const [y, m, d] = today.split('-');
+
+/** A 30-year-old man, 180 cm, moderate activity, maintaining: 80 kg gives 2760 kcal. */
+const base: ProfileInput = {
+  userId: TEST_USER,
+  sex: 'male',
+  birthDate: `${Number(y) - 30}-${m}-${d}`,
+  heightCm: 180,
+  activityLevel: 'moderate',
+  goal: 'maintain',
+  targetKcal: 2760,
+  proteinG: 128,
+  fatG: 86,
+  carbsG: 369,
+  macrosCustom: false,
+};
+
+beforeEach(async () => {
+  db = await createTestDb();
+  jest.clearAllMocks();
+  resetRouterMock();
+});
+
+describe('ProfileScreen', () => {
+  it('shows the norm, the weight trend and the history', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 81, addDays(today, -7));
+    await setWeightForDay(db, TEST_USER, 80, today);
+    await renderWithApp(<ProfileScreen />, db);
+
+    expect(await screen.findByTestId('profile-kcal')).toHaveTextContent('2760 ккал');
+    expect(screen.getByText(/рассчитана по вашим данным/)).toBeTruthy();
+    expect(screen.getByText('С первой записи: −1 кг')).toBeTruthy();
+    expect(screen.getByText('−1 кг')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Изменить данные и норму'));
+    expect(router.push).toHaveBeenCalledWith('/onboarding');
+  });
+
+  it('counts the change from the very first weighing, beyond the shown history', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 90, addDays(today, -100));
+    for (let i = 70; i >= 0; i--) await setWeightForDay(db, TEST_USER, 80, addDays(today, -i));
+    await renderWithApp(<ProfileScreen />, db);
+
+    expect(await screen.findByText('С первой записи: −10 кг')).toBeTruthy();
+  });
+
+  it('logs a new weight and recalculates a calculated norm', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 80, addDays(today, -1));
+    await renderWithApp(<ProfileScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Вес сегодня, кг'), '76');
+    await fireEvent.press(screen.getByText('Записать'));
+
+    expect(await screen.findByText('Вес записан, норма пересчитана: 2700 ккал.')).toBeTruthy();
+    expect(await getProfile(db, TEST_USER)).toMatchObject({
+      targetKcal: 2700,
+      macrosCustom: false,
+    });
+    expect((await listWeights(db, TEST_USER)).map((w) => w.weightKg)).toEqual([76, 80]);
+    await waitFor(() => expect(screen.getByTestId('profile-kcal')).toHaveTextContent('2700 ккал'));
+  });
+
+  it('keeps a hand-set norm when the weight changes', async () => {
+    await saveProfile(db, { ...base, targetKcal: 2000, macrosCustom: true });
+    await renderWithApp(<ProfileScreen />, db);
+
+    expect(await screen.findByText(/задана вручную/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Вес сегодня, кг'), '76');
+    await fireEvent.press(screen.getByText('Записать'));
+    expect(await screen.findByText('Вес записан.')).toBeTruthy();
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ targetKcal: 2000 });
+  });
+
+  it('rejects an impossible weight', async () => {
+    await saveProfile(db, base);
+    await renderWithApp(<ProfileScreen />, db);
+    await fireEvent.changeText(await screen.findByLabelText('Вес сегодня, кг'), '7,6');
+    await fireEvent.press(screen.getByText('Записать'));
+    expect(screen.getByText('Укажите вес от 35 до 300 кг.')).toBeTruthy();
+    expect(await listWeights(db, TEST_USER)).toEqual([]);
+  });
+
+  it('deletes a weighing after confirmation', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 80, today);
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderWithApp(<ProfileScreen />, db);
+
+    await fireEvent.press(await screen.findByLabelText('Удалить запись веса'));
+    alert.mock.calls[0][2]![1].onPress!();
+    await waitFor(async () => expect(await listWeights(db, TEST_USER)).toEqual([]));
+    expect(await screen.findByText('Вес ещё не записан.')).toBeTruthy();
+  });
+});

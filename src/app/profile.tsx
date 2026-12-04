@@ -1,0 +1,203 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import {
+  useDeleteWeight,
+  useFirstWeight,
+  useLogWeight,
+  useProfile,
+  useWeights,
+} from '@/data/hooks';
+import type { Profile, WeightLog } from '@/db/schema';
+import { validateBody } from '@/domain/nutrition';
+import { formatChange, totalChange, withChanges } from '@/features/profile/model';
+import { formatDay, formatNum, numToInput, parseNumber } from '@/lib/format';
+import { toLocalDate } from '@/lib/local-date';
+import { Field } from '@/ui/form';
+import { SectionTitle } from '@/ui/list';
+import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
+import { useColors } from '@/ui/theme';
+
+export default function ProfileScreen() {
+  const { t } = useTranslation();
+  const profile = useProfile();
+  const weights = useWeights();
+  const first = useFirstWeight();
+  if (profile.isPending || weights.isPending || first.isPending) return <CenterMessage loading />;
+  if (profile.isError || weights.isError || first.isError || !profile.data) {
+    return <CenterMessage>{t('common.loadError')}</CenterMessage>;
+  }
+  return <ProfileView profile={profile.data} weights={weights.data} first={first.data} />;
+}
+
+function ProfileView({
+  profile,
+  weights,
+  first,
+}: {
+  profile: Profile;
+  weights: WeightLog[];
+  first: WeightLog | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const log = useLogWeight();
+  const remove = useDeleteWeight();
+  const today = toLocalDate();
+  const latest = weights[0] ?? null;
+  const [input, setInput] = useState(() => numToInput(latest?.weightKg));
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showError, setShowError] = useState(false);
+
+  const kg = parseNumber(input);
+  const valid =
+    kg != null && validateBody({ ageYears: 30, heightCm: 170, weightKg: kg }).length === 0;
+  const total = totalChange(latest, first);
+
+  const submit = () => {
+    if (!valid) {
+      setShowError(true);
+      return;
+    }
+    setShowError(false);
+    log.mutate(kg, {
+      onSuccess: ({ newKcal }) =>
+        setNotice(
+          newKcal != null
+            ? t('profile.recalculated', { kcal: formatNum(newKcal) })
+            : t('profile.logged'),
+        ),
+    });
+  };
+
+  const confirmDelete = (w: WeightLog) =>
+    Alert.alert(
+      t('profile.deleteTitle'),
+      t('profile.deleteMessage', {
+        value: formatNum(w.weightKg, 1),
+        date: formatDay(w.localDate, today, i18n.language),
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => remove.mutate(w.id) },
+      ],
+    );
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <Card>
+        <AppText variant="caption">
+          {t('profile.norm')} ·{' '}
+          {profile.macrosCustom ? t('profile.normCustom') : t('profile.normCalculated')}
+        </AppText>
+        <AppText variant="big" testID="profile-kcal">
+          {t('common.kcal', { value: formatNum(profile.targetKcal) })}
+        </AppText>
+        <AppText variant="muted">
+          {t('profile.macros', {
+            protein: profile.proteinG,
+            fat: profile.fatG,
+            carbs: profile.carbsG,
+          })}
+        </AppText>
+        <Button
+          variant="ghost"
+          title={t('profile.editData')}
+          onPress={() => router.push('/onboarding')}
+          style={styles.start}
+        />
+      </Card>
+
+      <Card>
+        <AppText variant="caption">{t('profile.weight')}</AppText>
+        {latest ? (
+          <>
+            <AppText variant="big">
+              {t('profile.current', { value: formatNum(latest.weightKg, 1) })}
+            </AppText>
+            {total != null ? (
+              <AppText variant="muted">
+                {t('profile.since', { change: formatChange(total) })}
+              </AppText>
+            ) : null}
+          </>
+        ) : (
+          <AppText variant="muted">{t('profile.noWeight')}</AppText>
+        )}
+        <View style={styles.logRow}>
+          <Field
+            label={t('profile.newWeight')}
+            value={input}
+            onChangeText={(v) => {
+              setInput(v);
+              setNotice(null);
+            }}
+            keyboardType="decimal-pad"
+            inputMode="decimal"
+            error={showError ? t('profile.weightInvalid') : null}
+          />
+          <Button
+            title={t('profile.log')}
+            onPress={submit}
+            loading={log.isPending}
+            style={styles.logButton}
+          />
+        </View>
+        {notice ? <AppText style={{ color: c.primary }}>{notice}</AppText> : null}
+        {log.isError || remove.isError ? (
+          <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+        ) : null}
+      </Card>
+
+      {weights.length > 0 ? (
+        <>
+          <SectionTitle>{t('profile.history')}</SectionTitle>
+          <Card style={styles.list}>
+            {withChanges(weights).map(({ log: w, change }, i) => (
+              <View
+                key={w.id}
+                style={[
+                  styles.historyRow,
+                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                ]}
+              >
+                <AppText style={styles.flex}>
+                  {formatDay(w.localDate, today, i18n.language)}
+                </AppText>
+                <AppText>{t('profile.current', { value: formatNum(w.weightKg, 1) })}</AppText>
+                <AppText variant="caption" style={styles.change}>
+                  {change != null ? t('profile.change', { change: formatChange(change) }) : ''}
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('profile.deleteWeight')}
+                  onPress={() => confirmDelete(w)}
+                  hitSlop={8}
+                >
+                  <AppText style={{ color: c.muted, fontSize: 20 }}>×</AppText>
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, gap: 12, paddingBottom: 40 },
+  start: { alignSelf: 'flex-start' },
+  logRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  logButton: { marginBottom: 0 },
+  list: { paddingVertical: 4, gap: 0 },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  flex: { flex: 1 },
+  change: { minWidth: 64, textAlign: 'right' },
+});

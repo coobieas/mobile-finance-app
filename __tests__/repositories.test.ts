@@ -11,7 +11,14 @@ import {
 import { getOrCreateLocalUserId } from '@/repositories/meta';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
-import { addWeight, latestWeight } from '@/repositories/weight';
+import {
+  addWeight,
+  deleteWeight,
+  firstWeight,
+  latestWeight,
+  listWeights,
+  setWeightForDay,
+} from '@/repositories/weight';
 
 import { createTestDb } from '../test-utils/test-db';
 
@@ -72,6 +79,16 @@ describe('weight', () => {
     await addWeight(db, 'u1', 79.8, '2026-12-02');
     await addWeight(db, 'u2', 60, '2026-12-05');
     expect((await latestWeight(db, 'u1'))?.weightKg).toBe(79.4);
+  });
+
+  it('returns the first weight by day, skipping deleted ones', async () => {
+    expect(await firstWeight(db, 'u1')).toBeNull();
+    const gone = await addWeight(db, 'u1', 82, '2026-11-20');
+    await addWeight(db, 'u1', 79.4, '2026-12-03');
+    await addWeight(db, 'u1', 80, '2026-12-01');
+    await addWeight(db, 'u2', 90, '2026-11-01');
+    await deleteWeight(db, gone.id);
+    expect((await firstWeight(db, 'u1'))?.weightKg).toBe(80);
   });
 });
 
@@ -143,5 +160,24 @@ describe('diary', () => {
     await updateEntry(db, e.id, { kcal: 230, grams: 280 }, new Date('2026-12-03T08:00:00Z'));
     const saved = await getEntry(db, e.id);
     expect(saved).toMatchObject({ kcal: 230, grams: 280, updatedAt: '2026-12-03T08:00:00.000Z' });
+  });
+});
+
+describe('weight log', () => {
+  it('keeps one weighing per day and lists newest first', async () => {
+    await setWeightForDay(db, 'u', 80, '2026-12-01');
+    await setWeightForDay(db, 'u', 79.5, '2026-12-02');
+    await setWeightForDay(db, 'u', 79.2, '2026-12-02');
+    expect((await listWeights(db, 'u')).map((w) => [w.localDate, w.weightKg])).toEqual([
+      ['2026-12-02', 79.2],
+      ['2026-12-01', 80],
+    ]);
+  });
+
+  it('deletes a weighing softly', async () => {
+    const w = await setWeightForDay(db, 'u', 80, '2026-12-01');
+    await deleteWeight(db, w.id);
+    expect(await listWeights(db, 'u')).toEqual([]);
+    expect(await latestWeight(db, 'u')).toBeNull();
   });
 });
