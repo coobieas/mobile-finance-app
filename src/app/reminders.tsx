@@ -18,10 +18,15 @@ import {
   invalidTimes,
   maskTimeInput,
   normalizeReminders,
+  WATER_MAX_PER_DAY,
+  waterEveryValues,
+  waterTimes,
+  waterTimesProblem,
   weighDayValues,
   weighTimeInvalid,
   type MealReminder,
   type ReminderSettings,
+  type WaterReminder,
   type WeighReminder,
 } from '@/features/reminders/model';
 import {
@@ -29,13 +34,14 @@ import {
   requestReminderPermission,
   type ReminderPermission,
 } from '@/services/reminders/notifications';
-import { Field } from '@/ui/form';
+import { Field, Segmented } from '@/ui/form';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
 /**
- * Meal reminders (on or off, and the time for each meal) and the weigh-in reminder (time, and
- * every day or one weekday). Off until the person turns them on.
+ * Meal reminders (on or off, and the time for each meal), the weigh-in reminder (time, and
+ * every day or one weekday) and water reminders (first and last time, and how often). Off
+ * until the person turns them on.
  */
 export default function RemindersScreen() {
   const { t } = useTranslation();
@@ -77,15 +83,24 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
     setDraft((d) => ({ ...d, meals: { ...d.meals, [meal]: { ...d.meals[meal], ...change } } }));
   const setWeigh = (change: Partial<WeighReminder>) =>
     setDraft((d) => ({ ...d, weigh: { ...d.weigh, ...change } }));
+  const setWater = (change: Partial<WaterReminder>) =>
+    setDraft((d) => ({ ...d, water: { ...d.water, ...change } }));
   const weigh = draft.weigh;
+  const water = draft.water;
+  const waterProblem = showErrors ? waterTimesProblem(water) : null;
+  const waterPlan = waterTimes(water);
 
   const submit = async () => {
     setProblem(null);
-    if ((draft.enabled && invalidTimes(draft.meals).length > 0) || weighTimeInvalid(draft.weigh)) {
+    if (
+      (draft.enabled && invalidTimes(draft.meals).length > 0) ||
+      weighTimeInvalid(draft.weigh) ||
+      waterTimesProblem(draft.water)
+    ) {
       setShowErrors(true);
       return;
     }
-    if (draft.enabled || draft.weigh.on) {
+    if (draft.enabled || draft.weigh.on || draft.water.on) {
       setAsking(true);
       let permission: ReminderPermission;
       try {
@@ -213,6 +228,69 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
         ) : null}
       </Card>
 
+      <Card style={styles.list}>
+        <View style={[styles.row, styles.weighRow]}>
+          <AppText style={styles.flex}>{t('reminders.water')}</AppText>
+          <Switch
+            accessibilityLabel={t('reminders.water')}
+            value={water.on}
+            onValueChange={(on) => setWater({ on })}
+            trackColor={{ true: c.primary }}
+          />
+        </View>
+        {water.on ? (
+          <View style={styles.weigh}>
+            <View style={styles.fields}>
+              <Field
+                label={t('reminders.waterFrom')}
+                accessibilityLabel={t('reminders.waterFromLabel')}
+                value={water.from}
+                onChangeText={(text) => setWater({ from: maskTimeInput(text) })}
+                keyboardType="number-pad"
+                placeholder="10:00"
+                maxLength={5}
+                error={waterProblem === 'from' ? t('reminders.timeInvalid') : null}
+              />
+              <Field
+                label={t('reminders.waterTo')}
+                accessibilityLabel={t('reminders.waterToLabel')}
+                value={water.to}
+                onChangeText={(text) => setWater({ to: maskTimeInput(text) })}
+                keyboardType="number-pad"
+                placeholder="20:00"
+                maxLength={5}
+                error={waterProblem === 'to' ? t('reminders.timeInvalid') : null}
+              />
+            </View>
+            {waterProblem === 'order' ? (
+              <AppText style={{ color: c.danger }}>{t('reminders.waterOrder')}</AppText>
+            ) : null}
+            <AppText variant="caption">{t('reminders.waterEvery')}</AppText>
+            <Segmented
+              options={waterEveryValues.map((every) => ({
+                value: every,
+                label: t(`reminders.waterEveryShort.${every}`),
+                accessibilityLabel: t(`reminders.waterEveryNames.${every}`),
+              }))}
+              value={water.every}
+              onChange={(every) => setWater({ every })}
+            />
+            {waterPlan.times.length > 0 ? (
+              <AppText>{t('reminders.waterTimes', { times: waterPlan.times.join(', ') })}</AppText>
+            ) : null}
+            {waterPlan.capped ? (
+              <AppText variant="caption">
+                {t('reminders.waterMax', {
+                  max: WATER_MAX_PER_DAY,
+                  last: waterPlan.times.at(-1),
+                })}
+              </AppText>
+            ) : null}
+            <AppText variant="caption">{t('reminders.waterHint')}</AppText>
+          </View>
+        ) : null}
+      </Card>
+
       <AppText variant="caption">{t('reminders.hint')}</AppText>
 
       {problem ? (
@@ -244,6 +322,7 @@ const styles = StyleSheet.create({
   problem: { gap: 8 },
   weighRow: { paddingVertical: 10 },
   weigh: { gap: 8, paddingBottom: 12 },
+  fields: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   day: {
     borderWidth: 1,

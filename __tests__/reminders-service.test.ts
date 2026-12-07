@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import type { PlannedReminder } from '@/features/reminders/model';
 import {
   getReminderPermission,
+  isWaterTap,
   isWeighTap,
   reminderTarget,
   requestReminderPermission,
@@ -28,6 +29,8 @@ const texts: ReminderTexts = {
   body: 'Запишите, что вы съели.',
   weighTitle: 'Взвешивание',
   weighBody: 'Пора взвеситься.',
+  waterTitle: 'Вода',
+  waterBody: 'Пора выпить воды.',
 };
 const lunch: PlannedReminder = {
   kind: 'meal',
@@ -87,6 +90,28 @@ describe('scheduleReminders', () => {
     });
     await scheduleReminders([lunch], texts);
     expect(ids()).toEqual(['something-else', 'meal-lunch-2026-12-04']);
+  });
+
+  it('schedules water reminders with their own text, and replaces them too', async () => {
+    const water: PlannedReminder = {
+      kind: 'water',
+      id: 'water-2026-12-07-1200',
+      localDate: '2026-12-07',
+      at: new Date(2026, 11, 7, 12, 0),
+    };
+    notifications.scheduled = [otherApp];
+    await scheduleReminders([water], texts);
+    expect(notifications.scheduled.at(-1)).toEqual({
+      identifier: 'water-2026-12-07-1200',
+      content: {
+        title: 'Вода',
+        body: 'Пора выпить воды.',
+        data: { water: true, date: '2026-12-07' },
+      },
+      trigger: { type: 'date', date: water.at, channelId: 'meal-reminders' },
+    });
+    await scheduleReminders([], texts);
+    expect(ids()).toEqual(['something-else']);
   });
 
   it('replaces only its own reminders', async () => {
@@ -180,5 +205,16 @@ describe('isWeighTap', () => {
     expect(isWeighTap(tapResponse('weigh-2026-12-07', { weigh: true }, 'dismiss'))).toBe(false);
     expect(isWeighTap(tapResponse('meal-lunch-2026-12-04', {}))).toBe(false);
     expect(isWeighTap(null)).toBe(false);
+  });
+});
+
+describe('isWaterTap', () => {
+  it('knows a tapped water reminder and nothing else', () => {
+    expect(isWaterTap(tapResponse('water-2026-12-07-1200', { water: true }))).toBe(true);
+    expect(isWaterTap(tapResponse('water-2026-12-07-1200', { water: true }, 'dismiss'))).toBe(
+      false,
+    );
+    expect(isWaterTap(tapResponse('weigh-2026-12-07', { weigh: true }))).toBe(false);
+    expect(isWaterTap(null)).toBe(false);
   });
 });
