@@ -26,7 +26,7 @@ beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
   resetRouterMock();
-  useSession.setState({ selectedDate: null });
+  useSession.setState({ selectedDate: null, deletedEntry: null });
 });
 
 describe('NewEntryScreen', () => {
@@ -165,6 +165,12 @@ describe('EditEntryScreen', () => {
 
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(await getEntry(db, entry.id)).toBeNull();
+    // The diary of that day offers to bring it back.
+    expect(useSession.getState().deletedEntry).toEqual({
+      id: entry.id,
+      name: 'Омлет',
+      localDate: '2026-12-01',
+    });
   });
 
   it('adds the entry from another day to today and shows today', async () => {

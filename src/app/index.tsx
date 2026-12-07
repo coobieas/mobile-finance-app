@@ -17,6 +17,7 @@ import {
   useDiary,
   useProfile,
   useRemoveLastWater,
+  useRestoreEntry,
   useWater,
 } from '@/data/hooks';
 import {
@@ -75,6 +76,7 @@ function Diary({ profile }: { profile: Profile }) {
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
       <DayHeader date={date} />
+      <UndoDelete date={date} />
       <Summary profile={profile} entries={entries} burned={burnedKcal(activities.data ?? [])} />
       <FastBanner date={date} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
@@ -99,6 +101,45 @@ function Diary({ profile }: { profile: Profile }) {
 }
 
 /** Workouts of the day with the calories they burned; each opens for editing. */
+/**
+ * After an entry is deleted, its day offers to bring it back. It stays until the person
+ * restores or hides it (no timer, so nobody has to be quick), or deletes another entry.
+ */
+function UndoDelete({ date }: { date: LocalDate }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const deleted = useSession((s) => s.deletedEntry);
+  const setDeleted = useSession((s) => s.setDeletedEntry);
+  const restore = useRestoreEntry();
+  if (!deleted || deleted.localDate !== date) return null;
+
+  return (
+    <Card style={styles.undo}>
+      <AppText accessibilityLiveRegion="polite" style={styles.flex}>
+        {t('diary.deleted', { name: deleted.name })}
+      </AppText>
+      {restore.isError ? (
+        <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+      ) : null}
+      <View style={styles.undoActions}>
+        <Button
+          variant="ghost"
+          title={t('diary.undoHide')}
+          accessibilityLabel={t('diary.undoHideLabel')}
+          onPress={() => setDeleted(null)}
+        />
+        <Button
+          variant="secondary"
+          title={t('diary.undo')}
+          accessibilityLabel={t('diary.undoLabel', { name: deleted.name })}
+          loading={restore.isPending}
+          onPress={() => restore.mutate(deleted.id, { onSuccess: () => setDeleted(null) })}
+        />
+      </View>
+    </Card>
+  );
+}
+
 function ActivityCard({
   date,
   activities,
@@ -487,6 +528,8 @@ const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 32 },
   flex: { flex: 1 },
   waterCard: { gap: 10 },
+  undo: { gap: 8 },
+  undoActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   water: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   waterButton: { minWidth: 48 },
   note: { gap: 4 },
