@@ -244,8 +244,9 @@ describe('StatsScreen', () => {
     expect(await screen.findByText('По дням недели')).toBeTruthy();
     expect(screen.getAllByTestId('weekday-average')).toHaveLength(7);
     const name = (date: string) => weekdayName(fromLocalDate(date).getDay(), 'ru', 'long');
+    // The 7 days stay on screen until the 30 days load, so wait for the new numbers.
     expect(
-      screen.getByLabelText(`${name(yesterday)}: в среднем 1900 ккал, дней с записями: 2`),
+      await screen.findByLabelText(`${name(yesterday)}: в среднем 1900 ккал, дней с записями: 2`),
     ).toBeTruthy();
     expect(
       screen.getByLabelText(`${name(before)}: в среднем 2200 ккал, дней с записями: 1`),
