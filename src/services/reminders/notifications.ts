@@ -17,13 +17,16 @@ import { mealValues, type Meal } from '@/db/schema';
 import type { PlannedReminder } from '@/features/reminders/model';
 import { isLocalDate, type LocalDate } from '@/lib/local-date';
 
-/** One channel for meal and weigh-in reminders; the id stays from when it held only meals. */
+/** One channel for meal, weigh-in and water reminders; the id stays from when it held only meals. */
 const CHANNEL = 'meal-reminders';
 /** Identifiers of this feature's notifications start with these (see planReminders). */
 const PREFIX = 'meal-';
 const WEIGH_PREFIX = 'weigh-';
+const WATER_PREFIX = 'water-';
 const isOwn = (identifier: string) =>
-  identifier.startsWith(PREFIX) || identifier.startsWith(WEIGH_PREFIX);
+  identifier.startsWith(PREFIX) ||
+  identifier.startsWith(WEIGH_PREFIX) ||
+  identifier.startsWith(WATER_PREFIX);
 
 export type ReminderPermission = 'granted' | 'denied' | 'blocked';
 
@@ -50,12 +53,14 @@ export interface ReminderTexts {
   body: string;
   weighTitle: string;
   weighBody: string;
+  waterTitle: string;
+  waterBody: string;
 }
 
 let queue: Promise<void> = Promise.resolve();
 
 /**
- * Replaces the scheduled meal and weigh-in reminders with the planned ones. Without permission it only
+ * Replaces the scheduled meal, weigh-in and water reminders with the planned ones. Without permission it only
  * clears them; it never asks, so it is safe to run at every start. Calls run one after
  * another, so a quick second call cannot interleave with the first and leave stale ones.
  */
@@ -84,24 +89,36 @@ async function replaceReminders(planned: PlannedReminder[], texts: ReminderTexts
   for (const reminder of planned) {
     await scheduleNotificationAsync({
       identifier: reminder.id,
-      content:
-        reminder.kind === 'meal'
-          ? {
-              title: texts.title(reminder.meal),
-              body: texts.body,
-              data: { meal: reminder.meal, date: reminder.localDate },
-            }
-          : {
-              title: texts.weighTitle,
-              body: texts.weighBody,
-              data: { weigh: true, date: reminder.localDate },
-            },
+      content: contentOf(reminder, texts),
       trigger: {
         type: SchedulableTriggerInputTypes.DATE,
         date: reminder.at,
         channelId: CHANNEL,
       },
     });
+  }
+}
+
+function contentOf(reminder: PlannedReminder, texts: ReminderTexts) {
+  switch (reminder.kind) {
+    case 'meal':
+      return {
+        title: texts.title(reminder.meal),
+        body: texts.body,
+        data: { meal: reminder.meal, date: reminder.localDate },
+      };
+    case 'weigh':
+      return {
+        title: texts.weighTitle,
+        body: texts.weighBody,
+        data: { weigh: true, date: reminder.localDate },
+      };
+    case 'water':
+      return {
+        title: texts.waterTitle,
+        body: texts.waterBody,
+        data: { water: true, date: reminder.localDate },
+      };
   }
 }
 
@@ -126,5 +143,13 @@ export function isWeighTap(response: NotificationResponse | null | undefined): b
   return (
     response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
     response.notification.request.identifier.startsWith(WEIGH_PREFIX)
+  );
+}
+
+/** Whether the person tapped a water reminder (it opens today's diary, where water is logged). */
+export function isWaterTap(response: NotificationResponse | null | undefined): boolean {
+  return (
+    response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
+    response.notification.request.identifier.startsWith(WATER_PREFIX)
   );
 }

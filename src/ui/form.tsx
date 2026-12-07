@@ -70,7 +70,8 @@ export function Choice({ title, subtitle, selected, onPress }: ChoiceProps) {
 }
 
 interface SegmentedProps<T extends string> {
-  options: readonly { value: T; label: string }[];
+  /** `accessibilityLabel` reads a short label in full, such as "2 ч" as "Каждые 2 часа". */
+  options: readonly { value: T; label: string; accessibilityLabel?: string }[];
   value: T;
   onChange: (value: T) => void;
 }
@@ -87,7 +88,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
             key={o.value}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
-            accessibilityLabel={o.label}
+            accessibilityLabel={o.accessibilityLabel ?? o.label}
             onPress={() => onChange(o.value)}
             style={[styles.segment, selected && { backgroundColor: c.card }]}
           >

@@ -8,9 +8,11 @@ import { DEFAULT_REMINDERS, REMINDERS_META_KEY } from '@/features/reminders/mode
 import { ReminderSync } from '@/features/reminders/ReminderSync';
 import { addEntry } from '@/repositories/diary';
 import { getMeta, setMeta } from '@/repositories/meta';
-import { saveProfile } from '@/repositories/profile';
+import { saveProfile, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { addWater } from '@/repositories/water';
 import { setWeightForDay } from '@/repositories/weight';
+import { useSession } from '@/stores/session';
 
 import {
   notifications,
@@ -90,6 +92,7 @@ describe('RemindersScreen', () => {
         snack: { on: true, time: '17:00' },
       },
       weigh: DEFAULT_REMINDERS.weigh,
+      water: DEFAULT_REMINDERS.water,
     });
   });
 
@@ -197,6 +200,78 @@ describe('RemindersScreen', () => {
     expect(await stored()).toMatchObject({ enabled: false });
   });
 
+  it('saves water reminders with their times and interval', async () => {
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: true, canAskAgain: true },
+    );
+    await renderWithApp(<RemindersScreen />, db);
+    const water = await screen.findByRole('switch', { name: 'Напоминать пить воду' });
+    expect(water).toHaveProp('value', false);
+    expect(screen.queryByLabelText('Время первого напоминания о воде')).toBeNull();
+
+    await fireEvent(water, 'valueChange', true);
+    expect(screen.getByText('Напоминания: 10:00, 12:00, 14:00, 16:00, 18:00, 20:00')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Каждые 2 часа' })).toHaveProp('accessibilityState', {
+      checked: true,
+    });
+    await fireEvent.changeText(screen.getByLabelText('Время первого напоминания о воде'), '9');
+    await fireEvent.changeText(
+      screen.getByLabelText('Время последнего напоминания о воде'),
+      '2100',
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: 'Каждые полтора часа' }));
+    expect(
+      screen.getByText(
+        'Напоминания: 09:00, 10:30, 12:00, 13:30, 15:00, 16:30, 18:00, 19:30, 21:00',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/не больше/)).toBeNull();
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(notifications.permission.granted).toBe(true);
+    expect(await stored()).toMatchObject({
+      enabled: false,
+      water: { on: true, from: '09:00', to: '21:00', every: '90' },
+    });
+  });
+
+  it('says when water reminders are cut to the daily limit', async () => {
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать пить воду' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время первого напоминания о воде'), '6');
+    await fireEvent.changeText(screen.getByLabelText('Время последнего напоминания о воде'), '23');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Каждый час' }));
+    expect(screen.getByText(/^Напоминания: 06:00, 07:00, .* 17:00$/)).toBeTruthy();
+    expect(
+      screen.getByText('Напоминаний в день: не больше 12, поэтому последнее в 17:00.'),
+    ).toBeTruthy();
+  });
+
+  it('points out water times in the wrong order and saves nothing', async () => {
+    await renderWithApp(<RemindersScreen />, db);
+    await fireEvent(
+      await screen.findByRole('switch', { name: 'Напоминать пить воду' }),
+      'valueChange',
+      true,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Время первого напоминания о воде'), '2000');
+    await fireEvent.changeText(screen.getByLabelText('Время последнего напоминания о воде'), '10');
+    expect(screen.queryByText(/^Напоминания:/)).toBeNull();
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    expect(
+      await screen.findByText('Последнее напоминание должно быть позже первого.'),
+    ).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    expect(await stored()).toBeNull();
+  });
+
   it('is linked from the profile', async () => {
     await saveProfile(db, {
       userId: TEST_USER,
@@ -300,6 +375,49 @@ describe('ReminderSync', () => {
     await waitFor(() => expect(ids()).not.toContain('weigh-2026-12-03'));
     expect(ids()).toContain('weigh-2026-12-04');
     await view.unmount();
+  });
+
+  it('plans water from the last glass and stops for today at the goal', async () => {
+    await setMeta(
+      db,
+      REMINDERS_META_KEY,
+      JSON.stringify({ ...DEFAULT_REMINDERS, water: { ...DEFAULT_REMINDERS.water, on: true } }),
+    );
+    await saveProfile(db, {
+      userId: TEST_USER,
+      sex: 'female',
+      birthDate: '1990-01-01',
+      heightCm: 165,
+      activityLevel: 'moderate',
+      goal: 'maintain',
+      targetKcal: 1800,
+      proteinG: 100,
+      fatG: 60,
+      carbsG: 200,
+      macrosCustom: false,
+    });
+    await setWaterGoal(db, TEST_USER, 500);
+    await addWater(db, TEST_USER, '2026-12-03', 250, new Date(2026, 11, 3, 9, 30));
+    const first = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).toContain('water-2026-12-03-1130'));
+    expect(ids()).not.toContain('water-2026-12-03-1200');
+    expect(ids()).toContain('water-2026-12-04-1000');
+    expect(notifications.scheduled[0].content).toMatchObject({ title: 'Вода' });
+    await first.unmount();
+
+    await addWater(db, TEST_USER, '2026-12-03', 250, new Date(2026, 11, 3, 9, 50));
+    const view = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).not.toContain('water-2026-12-03-1130'));
+    expect(ids().some((id) => String(id).startsWith('water-2026-12-03'))).toBe(false);
+    expect(ids()).toHaveLength(6);
+    await view.unmount();
+  });
+
+  it("opens today's diary for a tapped water reminder", async () => {
+    setLastResponse(tapResponse('water-2026-12-03-1200', { water: true, date: '2026-12-03' }));
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    expect(useSession.getState().selectedDate).toBeNull();
   });
 
   it('opens the profile for a tapped weigh-in reminder', async () => {
