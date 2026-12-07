@@ -154,6 +154,45 @@ describe('StatsScreen', () => {
     });
   });
 
+  it('shows when eating usually starts and ends', async () => {
+    const today = toLocalDate();
+    for (const back of [1, 2, 3]) {
+      const day = addDays(today, -back);
+      for (const hour of [8, 13, 20]) {
+        const eaten = fromLocalDate(day);
+        eaten.setHours(hour, 0, 0, 0);
+        await addEntry(
+          db,
+          {
+            userId: TEST_USER,
+            localDate: day,
+            eatenAt: eaten.toISOString(),
+            meal: 'lunch',
+            foodRef: null,
+            name: 'Еда',
+            grams: null,
+            kcal: 500,
+            protein: 20,
+            fat: 20,
+            carbs: 50,
+            method: 'manual',
+          },
+          eaten,
+        );
+      }
+    }
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(
+      await screen.findByLabelText(
+        'Когда вы едите: в среднем первая запись в 08:00, последняя в 20:00. ' +
+          'Окно питания 12 ч 0 мин, перерыв на ночь около 12 ч 0 мин.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('08:00 – 20:00')).toBeTruthy();
+    expect(screen.getByText(/учтено дней: 3\)/)).toBeTruthy();
+  });
+
   it('shows where the calories come from, against EFSA ranges', async () => {
     const today = toLocalDate();
     await entry(addDays(today, -1), 1650);

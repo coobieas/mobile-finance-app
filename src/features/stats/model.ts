@@ -1,7 +1,7 @@
 import { mealValues, type Meal } from '@/db/schema';
 import type { Nutrients } from '@/domain/nutrition';
 import { chartScale, round1, scaleY } from '@/lib/chart-scale';
-import { addDays, daysBetween, fromLocalDate, type LocalDate } from '@/lib/local-date';
+import { addDays, daysBetween, fromLocalDate, toLocalDate, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 import type { DayTotals } from '@/repositories/diary';
 
@@ -318,5 +318,52 @@ export function weekBudget(totals: DayTotals[], today: LocalDate, targetKcal: nu
     eaten: inWeek.reduce((sum, d) => sum + d.kcal, 0),
     budget: targetKcal * 7,
     emptyDays: daysBetween(from, today) - loggedBefore,
+  };
+}
+
+/** Finished days needed before an eating window is shown; fewer would say little. */
+export const EATING_WINDOW_MIN_DAYS = 3;
+
+export interface EatingWindow {
+  /** Average time of the day's first and last meal, minutes after midnight. */
+  firstMinute: number;
+  lastMinute: number;
+  /** Finished days it is averaged over. */
+  days: number;
+}
+
+/**
+ * When the day's eating usually starts and ends: the average time of the first and of the last
+ * entry over finished days. Only entries logged on their own day count, as their `eatenAt` is
+ * when they were logged; entries added to another day later have its midday instead. Null
+ * below EATING_WINDOW_MIN_DAYS days.
+ */
+export function eatingWindow(
+  entries: { localDate: LocalDate; eatenAt: string; createdAt: string }[],
+  today: LocalDate,
+): EatingWindow | null {
+  const byDay = new Map<LocalDate, { first: number; last: number }>();
+  for (const e of entries) {
+    if (e.localDate >= today) continue;
+    if (toLocalDate(new Date(e.createdAt)) !== e.localDate) continue;
+    const eaten = new Date(e.eatenAt);
+    if (toLocalDate(eaten) !== e.localDate) continue;
+    const minute = eaten.getHours() * 60 + eaten.getMinutes();
+    const day = byDay.get(e.localDate);
+    byDay.set(
+      e.localDate,
+      day
+        ? { first: Math.min(day.first, minute), last: Math.max(day.last, minute) }
+        : { first: minute, last: minute },
+    );
+  }
+  const days = [...byDay.values()];
+  if (days.length < EATING_WINDOW_MIN_DAYS) return null;
+  const average = (pick: (d: { first: number; last: number }) => number) =>
+    Math.round(days.reduce((sum, d) => sum + pick(d), 0) / days.length);
+  return {
+    firstMinute: average((d) => d.first),
+    lastMinute: average((d) => d.last),
+    days: days.length,
   };
 }
