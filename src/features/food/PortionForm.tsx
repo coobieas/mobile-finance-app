@@ -26,6 +26,8 @@ interface PortionFormProps {
   submitError: boolean;
   onSubmit: (values: PortionValues) => void;
   footer?: ReactNode;
+  /** Shown above the form, e.g. the day of the entry on the edit screen. */
+  header?: ReactNode;
 }
 
 /** Meal, portion and weight for a food; nutrition is scaled from its per-100 g values. */
@@ -38,6 +40,7 @@ export function PortionForm({
   submitError,
   onSubmit,
   footer,
+  header,
 }: PortionFormProps) {
   const { t } = useTranslation();
   const c = useColors();
@@ -61,6 +64,7 @@ export function PortionForm({
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
+      {header}
       <View style={styles.header}>
         <AppText variant="title">{entryName(details)}</AppText>
         <AppText variant="muted">

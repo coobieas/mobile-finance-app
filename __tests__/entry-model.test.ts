@@ -4,6 +4,7 @@ import {
   eatenAtFor,
   emptyEntryDraft,
   macroMismatch,
+  movedToDay,
   validateEntry,
   type EntryDraft,
 } from '@/features/entry/model';
@@ -147,5 +148,19 @@ describe('eatenAtFor', () => {
     expect(eatenAtFor('2026-12-01', '2026-12-03', now)).toBe(
       new Date(2026, 11, 1, 12, 0).toISOString(),
     );
+  });
+});
+
+describe('movedToDay', () => {
+  it('moves the moment by whole days, so the time of day stays', () => {
+    const entry = { localDate: '2026-12-01', eatenAt: '2026-12-01T09:15:00.000Z' };
+    expect(movedToDay(entry, '2026-11-29')).toEqual({
+      localDate: '2026-11-29',
+      eatenAt: '2026-11-29T09:15:00.000Z',
+    });
+    expect(movedToDay(entry, '2027-01-02')).toEqual({
+      localDate: '2027-01-02',
+      eatenAt: '2027-01-02T09:15:00.000Z',
+    });
   });
 });

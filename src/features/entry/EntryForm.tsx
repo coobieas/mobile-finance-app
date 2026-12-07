@@ -27,6 +27,8 @@ interface EntryFormProps {
   onSubmit: (values: EntryValues) => void;
   /** Extra actions under the main button, e.g. delete on the edit screen. */
   footer?: ReactNode;
+  /** Shown above the form, e.g. the day of the entry on the edit screen. */
+  header?: ReactNode;
 }
 
 export function EntryForm({
@@ -36,6 +38,7 @@ export function EntryForm({
   submitError,
   onSubmit,
   footer,
+  header,
 }: EntryFormProps) {
   const { t } = useTranslation();
   const c = useColors();
@@ -67,6 +70,7 @@ export function EntryForm({
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
+      {header}
       <Segmented
         options={mealValues.map((m) => ({ value: m, label: t(`diary.meals.${m}`) }))}
         value={draft.meal}
