@@ -96,6 +96,65 @@ describe('StatsScreen', () => {
     expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
   });
 
+  it('shows where the calories come from, against EFSA ranges', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1650);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(
+      await screen.findByLabelText('Откуда калории: белки 24%, жиры 27%, углеводы 49%'),
+    ).toBeTruthy();
+    expect(screen.getByText('Белки: 24%')).toBeTruthy();
+    expect(screen.getByText('Жиры: 27%')).toBeTruthy();
+    expect(screen.getByText('Углеводы: 49%')).toBeTruthy();
+    expect(screen.getByText('EFSA 20–35%')).toBeTruthy();
+    expect(screen.getByText('EFSA 45–60%')).toBeTruthy();
+    expect(screen.queryByText(/ориентира/)).toBeNull();
+  });
+
+  it('says when a share is outside the EFSA range, and waits for a finished day', async () => {
+    const today = toLocalDate();
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: today,
+      eatenAt: new Date().toISOString(),
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Сегодня',
+      grams: null,
+      kcal: 500,
+      protein: 10,
+      fat: 10,
+      carbs: 10,
+      method: 'manual',
+    });
+    const first = await renderWithApp(<StatsScreen />, db);
+    expect(
+      await screen.findByText('Средние появятся, когда закончится первый день с записями.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Откуда калории')).toBeNull();
+    await first.unmount();
+
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: addDays(today, -1),
+      eatenAt: new Date().toISOString(),
+      meal: 'dinner',
+      foodRef: null,
+      name: 'Сыр и орехи',
+      grams: null,
+      kcal: 1000,
+      protein: 40,
+      fat: 80,
+      carbs: 30,
+      method: 'manual',
+    });
+    await renderWithApp(<StatsScreen />, db);
+    // 160 + 720 + 120 = 1000 kcal.
+    expect(await screen.findByText('Жиры: 72%, выше ориентира')).toBeTruthy();
+    expect(screen.getByText('Углеводы: 12%, ниже ориентира')).toBeTruthy();
+  });
+
   it('lists the foods that gave the most calories in the period', async () => {
     const today = toLocalDate();
     const log = (localDate: string, name: string, kcal: number, foodRef: string | null) =>
