@@ -161,6 +161,20 @@ export async function searchUserFoods(
     .all();
 }
 
+/**
+ * Every live food of the person (their own, recipes, Open Food Facts products they opened),
+ * by name, for the "Мои продукты" list. `searchName` is lower case with ё → е, so the binary
+ * order of SQLite is the alphabet for Russian names.
+ */
+export async function listUserFoods(db: Db, userId: string): Promise<Food[]> {
+  return db
+    .select()
+    .from(foods)
+    .where(and(eq(foods.userId, userId), isNull(foods.deletedAt)))
+    .orderBy(asc(foods.searchName), desc(foods.updatedAt))
+    .all();
+}
+
 export async function getUserFoodByBarcode(
   db: Db,
   userId: string,
