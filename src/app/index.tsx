@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -96,11 +97,11 @@ function Diary({ profile }: { profile: Profile }) {
       />
       <WaterCard date={date} goalMl={profile.waterGoalMl} glassMl={profile.waterGlassMl} />
       <NoteCard date={date} />
+      <RepeatDay date={date} entries={entries} />
     </ScrollView>
   );
 }
 
-/** Workouts of the day with the calories they burned; each opens for editing. */
 /**
  * After an entry is deleted, its day offers to bring it back. It stays until the person
  * restores or hides it (no timer, so nobody has to be quick), or deletes another entry.
@@ -140,6 +141,7 @@ function UndoDelete({ date }: { date: LocalDate }) {
   );
 }
 
+/** Workouts of the day with the calories they burned; each opens for editing. */
 function ActivityCard({
   date,
   activities,
@@ -451,6 +453,44 @@ function Stat({
       <AppText variant="big" style={color ? { color } : undefined} testID={testID}>
         {value}
       </AppText>
+    </View>
+  );
+}
+
+/**
+ * On a past day with entries: adds all of them to today, in the same meals, after asking (a
+ * whole day is a lot to take back by hand), then opens today.
+ */
+function RepeatDay({ date, entries }: { date: LocalDate; entries: DiaryEntry[] }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const today = useToday();
+  const setDate = useSession((s) => s.setSelectedDate);
+  const copy = useCopyEntries();
+  if (date >= today || entries.length === 0) return null;
+  const kcal = formatNum(sumNutrients(entries).kcal);
+
+  const confirm = () =>
+    Alert.alert(t('diary.repeatDayTitle'), t('diary.repeatDayMessage', { kcal }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('diary.repeatDayConfirm'),
+        onPress: () => copy.mutate({ entries, toDate: today }, { onSuccess: () => setDate(today) }),
+      },
+    ]);
+
+  return (
+    <View>
+      <Button
+        variant="ghost"
+        title={t('diary.repeatDay', { kcal })}
+        accessibilityLabel={t('diary.repeatDayLabel', { kcal })}
+        loading={copy.isPending}
+        onPress={confirm}
+      />
+      {copy.isError ? (
+        <AppText style={{ color: c.danger, textAlign: 'center' }}>{t('common.saveError')}</AppText>
+      ) : null}
     </View>
   );
 }
