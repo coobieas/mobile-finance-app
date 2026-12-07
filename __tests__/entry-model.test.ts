@@ -4,6 +4,8 @@ import {
   eatenAtFor,
   emptyEntryDraft,
   macroMismatch,
+  entryTime,
+  entryWhen,
   movedToDay,
   validateEntry,
   type EntryDraft,
@@ -161,6 +163,38 @@ describe('movedToDay', () => {
     expect(movedToDay(entry, '2027-01-02')).toEqual({
       localDate: '2027-01-02',
       eatenAt: '2027-01-02T09:15:00.000Z',
+    });
+  });
+});
+
+describe('entryWhen', () => {
+  const entry = {
+    localDate: '2026-12-01',
+    eatenAt: new Date(2026, 11, 1, 9, 15, 42).toISOString(),
+  };
+
+  it('reads the local time of day', () => {
+    expect(entryTime(entry.eatenAt)).toBe('09:15');
+  });
+
+  it('changes nothing when neither the day nor the time changed', () => {
+    expect(entryWhen(entry, '2026-12-01', { hour: 9, minute: 15 })).toEqual({});
+  });
+
+  it('keeps the exact moment when only the day changed', () => {
+    expect(entryWhen(entry, '2026-12-03', { hour: 9, minute: 15 })).toEqual(
+      movedToDay(entry, '2026-12-03'),
+    );
+  });
+
+  it('sets the new local time on the chosen day', () => {
+    expect(entryWhen(entry, '2026-12-01', { hour: 20, minute: 5 })).toEqual({
+      localDate: '2026-12-01',
+      eatenAt: new Date(2026, 11, 1, 20, 5).toISOString(),
+    });
+    expect(entryWhen(entry, '2026-11-30', { hour: 7, minute: 0 })).toEqual({
+      localDate: '2026-11-30',
+      eatenAt: new Date(2026, 10, 30, 7, 0).toISOString(),
     });
   });
 });

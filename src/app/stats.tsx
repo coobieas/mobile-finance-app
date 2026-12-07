@@ -37,6 +37,7 @@ import {
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
+import { SharePeriod } from '@/features/export/SharePeriod';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
@@ -98,6 +99,12 @@ function Stats({ profile }: { profile: Profile }) {
               {profile.activityToTarget ? (
                 <AppText variant="caption">{t('stats.activityNote')}</AppText>
               ) : null}
+              <SharePeriod
+                days={days}
+                today={today}
+                targetKcal={profile.targetKcal}
+                summary={summary}
+              />
               {period !== '7' ? (
                 <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
               ) : null}

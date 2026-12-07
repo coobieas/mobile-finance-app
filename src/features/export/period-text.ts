@@ -1,0 +1,65 @@
+import type { TFunction } from 'i18next';
+
+import type { PeriodSummary } from '@/features/stats/model';
+import { formatDayMonth, formatNum, formatShortDay } from '@/lib/format';
+import type { LocalDate } from '@/lib/local-date';
+import type { DayTotals } from '@/repositories/diary';
+
+export interface PeriodTextInput {
+  /** Every day of the period, newest first, as `fillPeriod` gives them. */
+  days: DayTotals[];
+  today: LocalDate;
+  locale: string;
+  /** The plain daily norm, kcal, as stats compare with it. */
+  targetKcal: number;
+  summary: PeriodSummary;
+}
+
+/**
+ * The statistics period as plain text for a messenger or e-mail, such as to a dietitian: one
+ * line per day, oldest first, with calories and macros or "no entries", then the average of
+ * finished days with entries and the norm. Today is marked as not over yet.
+ */
+export function periodText(input: PeriodTextInput, t: TFunction): string {
+  const { days, today, locale, summary } = input;
+  const oldest = days[days.length - 1].localDate;
+  const newest = days[0].localDate;
+  const lines = [
+    t('sharePeriod.title', {
+      from: formatDayMonth(oldest, today, locale),
+      to: formatDayMonth(newest, today, locale),
+    }),
+    '',
+  ];
+  for (const d of [...days].reverse()) {
+    const name = formatShortDay(d.localDate, locale);
+    const day = d.localDate === today ? t('sharePeriod.today', { day: name }) : name;
+    lines.push(
+      d.entries > 0
+        ? t('sharePeriod.day', {
+            day,
+            kcal: formatNum(d.kcal),
+            protein: formatNum(d.protein),
+            fat: formatNum(d.fat),
+            carbs: formatNum(d.carbs),
+          })
+        : t('sharePeriod.empty', { day }),
+    );
+  }
+  lines.push('');
+  if (summary.average) {
+    lines.push(
+      t('sharePeriod.average', {
+        kcal: formatNum(summary.average.kcal),
+        days: summary.averagedDays,
+      }),
+      t('shareDay.macros', {
+        protein: formatNum(summary.average.protein),
+        fat: formatNum(summary.average.fat),
+        carbs: formatNum(summary.average.carbs),
+      }),
+    );
+  }
+  lines.push(t('sharePeriod.target', { kcal: formatNum(input.targetKcal) }));
+  return lines.join('\n');
+}
