@@ -19,6 +19,7 @@ import {
   weightGoalProgress,
   withChanges,
 } from '@/features/profile/model';
+import { ThemeChoice } from '@/features/appearance/ThemeChoice';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { WeightTrendText } from '@/features/profile/WeightTrendText';
 import { formatDay, formatNum, numToInput, parseNumber } from '@/lib/format';
@@ -247,6 +248,7 @@ function ProfileView({
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />
+      <ThemeChoice />
       <Button variant="ghost" title={t('profile.about')} onPress={() => router.push('/about')} />
     </ScrollView>
   );
