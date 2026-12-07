@@ -12,6 +12,7 @@ import { extraToInput, parseExtra } from '@/features/nutrients/format';
 import { numToInput, parseNumber } from '@/lib/format';
 import { nowIso } from '@/lib/id';
 import { daysBetween, fromLocalDate, type LocalDate } from '@/lib/local-date';
+import { formatTime, type TimeOfDay } from '@/lib/time';
 
 /** Numbers can be typed per portion or per 100 g (as printed on most labels). */
 export type Basis = 'portion' | 'per100';
@@ -206,4 +207,28 @@ export function movedToDay(
   const eaten = new Date(entry.eatenAt);
   eaten.setDate(eaten.getDate() + daysBetween(entry.localDate, toDate));
   return { localDate: toDate, eatenAt: nowIso(eaten) };
+}
+
+/** "08:05": the local time of day of an entry's moment. */
+export function entryTime(eatenAt: string): string {
+  const d = new Date(eatenAt);
+  return formatTime({ hour: d.getHours(), minute: d.getMinutes() });
+}
+
+/**
+ * Day and moment of an entry saved at `time` on `date`, local time. With the time as it was,
+ * a move to another day keeps the exact moment's time of day (`movedToDay`); nothing changes
+ * when neither the day nor the time did.
+ */
+export function entryWhen(
+  entry: { localDate: LocalDate; eatenAt: string },
+  date: LocalDate,
+  time: TimeOfDay,
+): { localDate: LocalDate; eatenAt: string } | Record<string, never> {
+  if (formatTime(time) === entryTime(entry.eatenAt)) {
+    return date === entry.localDate ? {} : movedToDay(entry, date);
+  }
+  const eaten = fromLocalDate(date);
+  eaten.setHours(time.hour, time.minute, 0, 0);
+  return { localDate: date, eatenAt: nowIso(eaten) };
 }
