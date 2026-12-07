@@ -186,6 +186,41 @@ describe('DiaryScreen', () => {
     // The day before is untouched.
     expect(await listEntriesByDate(db, TEST_USER, addDays(today, -1))).toHaveLength(3);
   });
+
+  it('adds one meal of a past day to today and shows today', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    const before = addDays(today, -3);
+    await entry(before, 'Сырники', 380);
+    await new Promise((r) => setTimeout(r, 5)); // distinct eating times keep a stable order
+    await entry(before, 'Чай', 30);
+    await entry(before, 'Суп', 250, 'lunch');
+    await entry(today, 'Котлета', 400, 'lunch');
+    await renderWithApp(<DiaryScreen />, db);
+
+    // Today's own meals are never offered.
+    expect(await screen.findByText('Котлета')).toBeTruthy();
+    expect(screen.queryByText(/В сегодня/)).toBeNull();
+    for (let i = 0; i < 3; i++) {
+      await fireEvent.press(screen.getByRole('button', { name: 'Предыдущий день' }));
+    }
+    expect(await screen.findByText('Сырники')).toBeTruthy();
+    // Dinner of that day is empty: nothing to add.
+    expect(screen.getAllByText('В сегодня')).toHaveLength(2);
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Добавить завтрак этого дня в сегодня, 410 ккал' }),
+    );
+    await waitFor(() => expect(useSession.getState().selectedDate).toBeNull());
+    const copied = await listEntriesByDate(db, TEST_USER, today);
+    expect(copied.map((e) => [e.meal, e.name, e.kcal])).toEqual([
+      ['lunch', 'Котлета', 400],
+      // Copies get the time of copying, in their old order.
+      ['breakfast', 'Сырники', 380],
+      ['breakfast', 'Чай', 30],
+    ]);
+    expect(await listEntriesByDate(db, TEST_USER, before)).toHaveLength(3);
+  });
 });
 
 describe('undo after deleting an entry', () => {
