@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <circle cx="512" cy="512" r="300" fill="#FFFFFF"/>
+  <path fill="#C8E6C9" fill-rule="evenodd" d="M 512 269 A 243 243 0 1 1 511.99 269 Z M 512 283 A 229 229 0 1 0 512.01 283 Z"/>
+  <path fill="#2E7D32" d="M 376 648 C 376 456, 456 376, 648 376 C 648 568, 568 648, 376 648 Z"/>
+  <rect x="378.8" y="512" width="254.4" height="14" rx="7" fill="#FFFFFF" transform="rotate(-45 506 519)"/>
+</svg>
