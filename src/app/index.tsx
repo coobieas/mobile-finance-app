@@ -38,6 +38,7 @@ import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
 import { useSelectedDate, useSession } from '@/stores/session';
+import { ArrowButton } from '@/ui/arrow-button';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { MacroProgress, ProgressBar } from '@/ui/progress';
 import { useColors } from '@/ui/theme';
@@ -334,8 +335,8 @@ function DayHeader({ date }: { date: LocalDate }) {
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('days.goToday')}
-        onPress={() => setDate(today)}
+        accessibilityLabel={t('calendar.open', { day: subtitle ? `${title}, ${subtitle}` : title })}
+        onPress={() => router.push({ pathname: '/calendar', params: { date } })}
         style={styles.dayTitle}
       >
         <AppText variant="heading">{title}</AppText>
@@ -347,32 +348,6 @@ function DayHeader({ date }: { date: LocalDate }) {
       </Pressable>
       <ArrowButton label={t('days.next')} glyph="›" onPress={() => setDate(addDays(date, 1))} />
     </View>
-  );
-}
-
-function ArrowButton({
-  label,
-  glyph,
-  onPress,
-}: {
-  label: string;
-  glyph: string;
-  onPress: () => void;
-}) {
-  const c = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.arrow,
-        { backgroundColor: c.card, opacity: pressed ? 0.6 : 1 },
-      ]}
-    >
-      <AppText style={[styles.arrowGlyph, { color: c.primary }]}>{glyph}</AppText>
-    </Pressable>
   );
 }
 
@@ -593,14 +568,6 @@ const styles = StyleSheet.create({
   dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dayTitle: { flex: 1, alignItems: 'center' },
   dayLoading: { marginTop: 24 },
-  arrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  arrowGlyph: { fontSize: 28, lineHeight: 32, fontWeight: '600' },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between' },
   stat: { alignItems: 'center', flex: 1, gap: 2 },
   macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
