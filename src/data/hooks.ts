@@ -11,6 +11,7 @@ import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
   BACKUP_SAVED_META_KEY,
   BACKUP_SNOOZED_META_KEY,
+  savedAtAfterRestore,
   type BackupState,
 } from '@/features/backup/reminder';
 import {
@@ -781,7 +782,14 @@ export function useRestoreBackup() {
     mutationFn: async (text: string) => {
       const parsed = parseBackup(text);
       if (!parsed.ok) throw new BackupFileError(parsed.problem);
-      return restoreBackup(db, userId, parsed.backup);
+      const summary = await restoreBackup(db, userId, parsed.backup);
+      // The data now matches the file, so the reminder counts from the file's date.
+      const savedAt = savedAtAfterRestore(
+        await getMeta(db, BACKUP_SAVED_META_KEY),
+        parsed.backup.exportedAt,
+      );
+      if (savedAt) await setMeta(db, BACKUP_SAVED_META_KEY, savedAt);
+      return summary;
     },
     // Any screen may show restored data.
     onSuccess: () => queryClient.invalidateQueries(),
