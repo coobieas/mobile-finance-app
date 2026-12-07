@@ -7,6 +7,7 @@ import {
   fillPeriod,
   mealShares,
   periodRange,
+  previousPeriodRange,
   streak,
   summarize,
   topFoods,
@@ -317,6 +318,20 @@ describe('weekdayAverages', () => {
   it('names the days in Russian', () => {
     expect(weekdayName(1, 'ru', 'short')).toBe('пн');
     expect(weekdayName(0, 'ru', 'long')).toBe('воскресенье');
+  });
+});
+
+describe('previousPeriodRange', () => {
+  it('is the same number of days right before the period', () => {
+    expect(periodRange('2026-12-07', '7')).toEqual({ from: '2026-12-01', to: '2026-12-07' });
+    expect(previousPeriodRange('2026-12-07', '7')).toEqual({
+      from: '2026-11-24',
+      to: '2026-11-30',
+    });
+    expect(previousPeriodRange('2026-12-07', '30')).toEqual({
+      from: '2026-10-09',
+      to: '2026-11-07',
+    });
   });
 });
 

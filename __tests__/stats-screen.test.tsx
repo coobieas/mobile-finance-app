@@ -451,6 +451,23 @@ describe('StatsScreen', () => {
     expect(screen.getByLabelText(`${name(today)}: нет законченных дней с записями`)).toBeTruthy();
   });
 
+  it('compares the average with the days before the period', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1800);
+    await entry(addDays(today, -8), 2000);
+    await entry(addDays(today, -9), 2000);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByTestId('previous-period')).toHaveTextContent(
+      'За предыдущие 7 дней — 2000 ккал в среднем, сейчас на 200 ккал меньше.',
+    );
+
+    // For 30 days, all three days are in the period and nothing comes before it.
+    await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));
+    await waitFor(() => expect(screen.getByTestId('average-kcal')).toHaveTextContent('1933 ккал'));
+    expect(screen.queryByTestId('previous-period')).toBeNull();
+  });
+
   it('shows calories by calendar week for 30 and 90 days', async () => {
     const today = toLocalDate();
     const lastWeek = addDays(weekStart(today), -3); // a Friday of last week
