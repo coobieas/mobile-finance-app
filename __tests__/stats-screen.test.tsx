@@ -206,6 +206,27 @@ describe('StatsScreen', () => {
     expect(screen.getByText(/на 300 ккал больше нормы/)).toBeTruthy();
   });
 
+  it('covers three months with 90 days, weight included', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -75), 1700);
+    await entry(addDays(today, -10), 2100);
+    await setWeightForDay(db, TEST_USER, 82, addDays(today, -80));
+    await setWeightForDay(db, TEST_USER, 79.5, addDays(today, -3));
+    await renderWithApp(<StatsScreen />, db);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: '30 дней' }));
+    expect(await screen.findByText('Дней с записями: 1 из 30')).toBeTruthy();
+    expect(
+      screen.getByText('График появится, когда за период будет хотя бы два взвешивания.'),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '90 дней' }));
+    expect(await screen.findByText('Дней с записями: 2 из 90')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('average-kcal')).toHaveTextContent('1900 ккал'));
+    expect(await screen.findByText('За период: −2,5 кг')).toBeTruthy();
+    expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(88);
+  });
+
   it('says so instead of listing empty days when the period has no entries', async () => {
     await entry(addDays(toLocalDate(), -20), 2300);
     await renderWithApp(<StatsScreen />, db);

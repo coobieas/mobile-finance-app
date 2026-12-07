@@ -40,7 +40,7 @@ import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { MacroProgress, ProgressBar } from '@/ui/progress';
 import { useColors } from '@/ui/theme';
 
-/** Calories by day against the target, and average calories and macros, for 7 or 30 days. */
+/** Calories by day against the target, and average calories and macros, for 7, 30 or 90 days. */
 export default function StatsScreen() {
   const { t } = useTranslation();
   const profile = useProfile();
