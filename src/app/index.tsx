@@ -492,10 +492,15 @@ function MealSection({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const today = useToday();
+  const setDate = useSession((s) => s.setSelectedDate);
   const copy = useCopyEntries();
+  const toToday = useCopyEntries();
   const kcal = sumNutrients(entries).kcal;
   const title = t(`diary.meals.${meal}`);
   const canRepeat = entries.length === 0 && previous.length > 0;
+  // A meal of a past day, once more in today's same meal; the diary then shows today.
+  const canCopyToToday = date < today && entries.length > 0;
 
   return (
     <Card style={styles.meal}>
@@ -542,6 +547,20 @@ function MealSection({
             loading={copy.isPending}
           />
         ) : null}
+        {canCopyToToday ? (
+          <Button
+            variant="ghost"
+            title={t('diary.mealToToday')}
+            accessibilityLabel={t('diary.mealToTodayLabel', {
+              meal: title.toLowerCase(),
+              kcal: formatNum(kcal),
+            })}
+            onPress={() =>
+              toToday.mutate({ entries, toDate: today }, { onSuccess: () => setDate(today) })
+            }
+            loading={toToday.isPending}
+          />
+        ) : null}
         {entries.length > 0 ? (
           <Button
             variant="ghost"
@@ -551,6 +570,9 @@ function MealSection({
           />
         ) : null}
       </View>
+      {copy.isError || toToday.isError ? (
+        <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+      ) : null}
     </Card>
   );
 }
