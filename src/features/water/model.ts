@@ -1,8 +1,11 @@
 import type { Sex } from '@/domain/nutrition';
 import { formatNum, parseNumber } from '@/lib/format';
 
-/** What one tap adds: an ordinary glass. */
-export const GLASS_ML = 250;
+/**
+ * What one tap on the water card can add: a small and an ordinary glass, a mug, a can and a
+ * small bottle. 250 ml is the default (the profile column's default).
+ */
+export const GLASS_SIZES_ML = [200, 250, 300, 330, 500] as const;
 
 /** "750 мл" below a litre, "1,25 л" from a litre on, as the translation keys and value. */
 export function waterAmount(ml: number): { unit: 'ml' | 'l'; value: string } {
