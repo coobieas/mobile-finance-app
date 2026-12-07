@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import { router, Stack, ThemeProvider } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -10,12 +10,13 @@ import { DbProvider } from '@/data/db-context';
 import { OffProvider } from '@/data/off-context';
 import { PhotoProvider } from '@/data/photo-context';
 import { db } from '@/db/client';
+import { AppTheme } from '@/features/appearance/AppTheme';
 import { ReminderSync } from '@/features/reminders/ReminderSync';
 import '@/i18n';
 import { getOrCreateLocalUserId } from '@/repositories/meta';
 import { useSession } from '@/stores/session';
 import { Button } from '@/ui/primitives';
-import { colorsFor, darkTheme, lightTheme } from '@/ui/theme';
+import { colorsFor } from '@/ui/theme';
 
 /** All data is local, so queries never wait for the network and never go stale by themselves. */
 function createQueryClient() {
@@ -42,7 +43,7 @@ export default function RootLayout() {
 
   const failure = error ?? bootError;
   if (failure || !success || !userId) {
-    // Shown before the theme provider exists, so the colors come from the themes directly.
+    // Shown before the database (and the chosen theme) is ready, so it follows the phone.
     const c = colorsFor(dark);
     return (
       <View style={[styles.center, { backgroundColor: c.background }]}>
@@ -65,7 +66,7 @@ export default function RootLayout() {
       <OffProvider>
         <PhotoProvider>
           <QueryClientProvider client={queryClient}>
-            <ThemeProvider value={dark ? darkTheme : lightTheme}>
+            <AppTheme>
               <ReminderSync />
               <Stack>
                 <Stack.Screen
@@ -125,7 +126,7 @@ export default function RootLayout() {
                 <Stack.Screen name="food/edit" options={{ title: t('food.editTitle') }} />
                 <Stack.Screen name="recipe/edit" options={{ title: t('recipe.editTitle') }} />
               </Stack>
-            </ThemeProvider>
+            </AppTheme>
           </QueryClientProvider>
         </PhotoProvider>
       </OffProvider>

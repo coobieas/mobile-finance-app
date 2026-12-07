@@ -1,6 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { DayNote, DiaryEntry, Fast, Meal, Measurement, WeightLog } from '@/db/schema';
+import {
+  parseThemePreference,
+  THEME_META_KEY,
+  type ThemePreference,
+} from '@/features/appearance/model';
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
@@ -142,6 +147,7 @@ export const queryKeys = {
   /** Under the foods key, so editing or deleting a food refreshes the list. */
   favoriteFoods: (userId: string) => ['foods', userId, 'favorites'] as const,
   reminders: ['reminders'] as const,
+  theme: ['theme'] as const,
   waterAll: (userId: string) => ['water', userId] as const,
   activityAll: (userId: string) => ['activity', userId] as const,
   mealSets: (userId: string) => ['meal-sets', userId] as const,
@@ -683,6 +689,26 @@ export function useRestoreBackup() {
     },
     // Any screen may show restored data.
     onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
+/** The app's look chosen on this device; 'auto' follows the phone. */
+export function useThemePreference() {
+  const db = useDb();
+  return useQuery({
+    queryKey: queryKeys.theme,
+    queryFn: async () => parseThemePreference(await getMeta(db, THEME_META_KEY)),
+  });
+}
+
+export function useSetThemePreference() {
+  const db = useDb();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preference: ThemePreference) => setMeta(db, THEME_META_KEY, preference),
+    // Switch at once; a failed save puts the stored choice back.
+    onMutate: (preference) => queryClient.setQueryData(queryKeys.theme, preference),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.theme }),
   });
 }
 
