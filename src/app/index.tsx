@@ -30,6 +30,7 @@ import {
 } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
+import { BackupReminder } from '@/features/backup/BackupStatus';
 import { ShareDay } from '@/features/export/ShareDay';
 import { FastBanner } from '@/features/fasting/FastBanner';
 import { DayExtras } from '@/features/nutrients/DayExtras';
@@ -83,6 +84,7 @@ function Diary({ profile }: { profile: Profile }) {
       <UndoDelete date={date} />
       <Summary profile={profile} entries={entries} burned={burned} />
       <FastBanner date={date} />
+      <BackupReminder date={date} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
       {mealValues.map((meal) => (
         <MealSection

@@ -330,3 +330,15 @@ export async function lastMealAt(
     rows.find((row) => toLocalDate(new Date(row.createdAt)) === row.localDate)?.eatenAt ?? null
   );
 }
+
+/** The earliest day with an entry, or null for an empty diary. */
+export async function firstEntryDate(db: Db, userId: string): Promise<LocalDate | null> {
+  const row = await db
+    .select({ localDate: diaryEntries.localDate })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), isNull(diaryEntries.deletedAt)))
+    .orderBy(asc(diaryEntries.localDate))
+    .limit(1)
+    .get();
+  return row?.localDate ?? null;
+}
