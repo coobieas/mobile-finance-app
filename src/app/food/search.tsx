@@ -2,7 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 
 import {
   useAddMealSet,
@@ -11,6 +19,7 @@ import {
   useFoodSearch,
   useMealSets,
   useOffSearch,
+  useQuickAdd,
   useRecentEntries,
   useSaveOffProduct,
 } from '@/data/hooks';
@@ -109,6 +118,27 @@ export default function FoodSearchScreen() {
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('common.delete'), style: 'destructive', onPress: () => removeSet.mutate(set.id) },
     ]);
+
+  // The "+" beside a recent item adds it at once with the same portion, without the portion
+  // screen; the search stays open for more.
+  const addMeal = isMeal(params.meal) ? params.meal : defaultMealFor(new Date());
+  const addDate = params.date && isLocalDate(params.date) ? params.date : toLocalDate();
+  const mealName = t(`diary.meals.${addMeal}`).toLowerCase();
+  const quickAdd = useQuickAdd();
+  const [added, setAdded] = useState<{ ids: string[]; last: string | null }>({
+    ids: [],
+    last: null,
+  });
+  // The copy becomes the newest entry of its food, so rows are told apart by food or name.
+  const recentKey = ({ entry, foodId }: RecentEntry) =>
+    foodId ? `food:${foodId}` : `name:${entry.name}`;
+  const addRecent = (r: RecentEntry) =>
+    quickAdd.mutate(
+      { entry: r.entry, meal: addMeal, date: addDate },
+      {
+        onSuccess: () => setAdded((a) => ({ ids: [...a.ids, recentKey(r)], last: r.entry.name })),
+      },
+    );
 
   const openRecent = ({ entry, foodId }: RecentEntry) => {
     if (foodId) {
@@ -209,23 +239,66 @@ export default function FoodSearchScreen() {
       {recentRows.length > 0 ? (
         <>
           <SectionTitle>{debounced ? t('search.fromDiary') : t('search.recent')}</SectionTitle>
+          {added.last ? (
+            <AppText accessibilityLiveRegion="polite">
+              {t('search.quickAdded', { meal: mealName, name: added.last })}
+            </AppText>
+          ) : null}
+          {quickAdd.isError ? (
+            <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+          ) : null}
           <Card style={styles.list}>
-            {recentRows.map((r, i) => (
-              <ListRow
-                key={r.entry.id}
-                first={i === 0}
-                title={r.entry.name}
-                subtitle={
-                  r.entry.grams != null
-                    ? t('search.recentLine', {
-                        grams: formatNum(r.entry.grams),
-                        kcal: formatNum(r.entry.kcal),
-                      })
-                    : t('search.recentLineNoGrams', { kcal: formatNum(r.entry.kcal) })
-                }
-                onPress={() => openRecent(r)}
-              />
-            ))}
+            {recentRows.map((r, i) => {
+              const done = added.ids.includes(recentKey(r));
+              return (
+                <View
+                  key={recentKey(r)}
+                  style={[
+                    styles.recentRow,
+                    i > 0 && {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: c.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.recentText}>
+                    <ListRow
+                      first
+                      title={r.entry.name}
+                      subtitle={
+                        r.entry.grams != null
+                          ? t('search.recentLine', {
+                              grams: formatNum(r.entry.grams),
+                              kcal: formatNum(r.entry.kcal),
+                            })
+                          : t('search.recentLineNoGrams', { kcal: formatNum(r.entry.kcal) })
+                      }
+                      onPress={() => openRecent(r)}
+                    />
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      done
+                        ? t('search.quickAddedLabel', { name: r.entry.name })
+                        : t('search.quickAddLabel', { meal: mealName, name: r.entry.name })
+                    }
+                    accessibilityState={{ disabled: done || quickAdd.isPending }}
+                    disabled={done || quickAdd.isPending}
+                    onPress={() => addRecent(r)}
+                    hitSlop={4}
+                    style={({ pressed }) => [
+                      styles.quickAdd,
+                      { backgroundColor: c.track, opacity: pressed ? 0.6 : 1 },
+                    ]}
+                  >
+                    <AppText style={[styles.quickAddGlyph, { color: c.primary }]}>
+                      {done ? '✓' : '+'}
+                    </AppText>
+                  </Pressable>
+                </View>
+              );
+            })}
           </Card>
         </>
       ) : null}
@@ -315,6 +388,16 @@ const styles = StyleSheet.create({
   action: { flexGrow: 1, flexBasis: '45%' },
   flex: { flex: 1 },
   list: { paddingVertical: 4, gap: 0 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recentText: { flex: 1 },
+  quickAdd: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickAddGlyph: { fontSize: 22, lineHeight: 26, fontWeight: '600' },
   empty: { textAlign: 'center', marginTop: 16 },
   spinner: { marginVertical: 8 },
 });

@@ -57,6 +57,44 @@ describe('ProfileScreen', () => {
     expect(router.push).toHaveBeenCalledWith('/onboarding');
   });
 
+  it('explains how the norm is counted, and not for a norm set by hand', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 80, today);
+    const first = await renderWithApp(<ProfileScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Как считается норма'));
+    expect(
+      screen.getByText(
+        'Базовый обмен по формуле Миффлина — Сан Жеора (пол, возраст, рост и вес): 1780 ккал.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('С активностью «Средняя» (× 1,55): 2759 ккал в день.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Цель «Поддерживать вес»: норма равна расходу, с округлением до 10: 2760 ккал.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Белки: 1,6 г на кг веса, жиры: 28% калорий, углеводы: остальные калории.'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText('Скрыть расчёт'));
+    expect(screen.queryByText(/Базовый обмен/)).toBeNull();
+    await first.unmount();
+
+    await saveProfile(db, { ...base, goal: 'lose', targetKcal: 2280 });
+    const second = await renderWithApp(<ProfileScreen />, db);
+    await fireEvent.press(await screen.findByText('Как считается норма'));
+    expect(
+      screen.getByText('Цель «Снизить вес» (−17,5%), с округлением до 10: 2280 ккал.'),
+    ).toBeTruthy();
+    await second.unmount();
+
+    await saveProfile(db, { ...base, targetKcal: 2500, macrosCustom: true });
+    await renderWithApp(<ProfileScreen />, db);
+    expect(await screen.findByText(/задана вручную/)).toBeTruthy();
+    expect(screen.queryByText('Как считается норма')).toBeNull();
+  });
+
   it('counts the change from the very first weighing, beyond the shown history', async () => {
     await saveProfile(db, base);
     await setWeightForDay(db, TEST_USER, 90, addDays(today, -100));
