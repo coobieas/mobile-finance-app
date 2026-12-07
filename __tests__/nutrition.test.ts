@@ -3,8 +3,10 @@ import {
   calculateTargets,
   forGrams,
   EFSA_ENERGY_RANGES,
+  EFSA_PROTEIN_PRI_G_PER_KG,
   kcalFromMacros,
   macroEnergyShares,
+  proteinPerKg,
   macrosFor,
   sumNutrients,
   tdee,
@@ -159,5 +161,21 @@ describe('macroEnergyShares', () => {
 
   it("uses EFSA's adult ranges for fat and carbs", () => {
     expect(EFSA_ENERGY_RANGES).toEqual({ fat: [20, 35], carbs: [45, 60] });
+  });
+});
+
+describe('proteinPerKg', () => {
+  it('divides by the body weight, to 0.1 g', () => {
+    expect(proteinPerKg(100, 80)).toBe(1.3);
+    expect(proteinPerKg(66, 80)).toBe(0.8);
+  });
+
+  it('needs a weight', () => {
+    expect(proteinPerKg(100, null)).toBeNull();
+    expect(proteinPerKg(100, 0)).toBeNull();
+  });
+
+  it("uses EFSA's adult population reference intake", () => {
+    expect(EFSA_PROTEIN_PRI_G_PER_KG).toBe(0.83);
   });
 });

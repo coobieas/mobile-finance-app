@@ -6,12 +6,19 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import {
   useDailyTotals,
   useEntriesBetween,
+  useLatestWeight,
   useProfile,
   useWaterBetween,
   useWeightsBetween,
 } from '@/data/hooks';
 import type { Profile } from '@/db/schema';
-import { EFSA_ENERGY_RANGES, macroEnergyShares } from '@/domain/nutrition';
+import {
+  EFSA_ENERGY_RANGES,
+  EFSA_PROTEIN_PRI_G_PER_KG,
+  PROTEIN_PRI_MIN_AGE,
+  macroEnergyShares,
+  proteinPerKg,
+} from '@/domain/nutrition';
 import {
   barScale,
   eatingWindow,
@@ -34,7 +41,7 @@ import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
 import { formatDayMonth, formatNum, formatShortDay, relativeDay, weekdayName } from '@/lib/format';
-import { addDays, type LocalDate } from '@/lib/local-date';
+import { addDays, ageOn, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
 import { useSession } from '@/stores/session';
@@ -79,7 +86,7 @@ function Stats({ profile }: { profile: Profile }) {
       ) : (
         <>
           <Average profile={profile} summary={summary} total={days.length} />
-          <EnergySharesCard summary={summary} />
+          <EnergySharesCard profile={profile} summary={summary} today={today} />
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
           <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
@@ -216,11 +223,24 @@ function WeekCard({ profile, today }: { profile: Profile; today: LocalDate }) {
  * Where the average day's calories come from: the shares of protein, fat and carbs, with
  * EFSA's reference intake ranges for fat and carbs. Hidden until there is an average.
  */
-function EnergySharesCard({ summary }: { summary: PeriodSummary }) {
+function EnergySharesCard({
+  profile,
+  summary,
+  today,
+}: {
+  profile: Profile;
+  summary: PeriodSummary;
+  today: LocalDate;
+}) {
   const { t } = useTranslation();
   const c = useColors();
+  const weight = useLatestWeight();
   const shares = summary.average ? macroEnergyShares(summary.average) : null;
-  if (!shares) return null;
+  if (!shares || !summary.average) return null;
+  const perKg =
+    ageOn(profile.birthDate, today) >= PROTEIN_PRI_MIN_AGE
+      ? proteinPerKg(summary.average.protein, weight.data?.weightKg ?? null)
+      : null;
   const rows = [
     { key: 'protein', color: c.protein, range: null },
     { key: 'fat', color: c.fat, range: EFSA_ENERGY_RANGES.fat },
@@ -243,25 +263,32 @@ function EnergySharesCard({ summary }: { summary: PeriodSummary }) {
       </View>
       {rows.map(({ key, color, range }) => {
         const share = shares[key];
-        const position = !range
-          ? null
-          : share < range[0]
-            ? t('stats.energy.below')
-            : share > range[1]
-              ? t('stats.energy.above')
-              : null;
+        const position =
+          key === 'protein'
+            ? perKg != null && perKg < EFSA_PROTEIN_PRI_G_PER_KG
+              ? t('stats.energy.below')
+              : null
+            : share < range[0]
+              ? t('stats.energy.below')
+              : share > range[1]
+                ? t('stats.energy.above')
+                : null;
+        const reference = range
+          ? t('stats.energy.range', { from: range[0], to: range[1] })
+          : perKg != null
+            ? t('stats.energy.proteinRange', { value: formatNum(EFSA_PROTEIN_PRI_G_PER_KG, 2) })
+            : null;
         return (
           <View key={key} style={styles.shareRow}>
             <View style={[styles.shareDot, { backgroundColor: color }]} />
             <AppText style={styles.flex}>
               {t('stats.energy.row', { label: t(`diary.macros.${key}`), share })}
+              {key === 'protein' && perKg != null
+                ? `, ${t('stats.energy.perKg', { value: formatNum(perKg, 1) })}`
+                : ''}
               {position ? `, ${position}` : ''}
             </AppText>
-            {range ? (
-              <AppText variant="muted">
-                {t('stats.energy.range', { from: range[0], to: range[1] })}
-              </AppText>
-            ) : null}
+            {reference ? <AppText variant="muted">{reference}</AppText> : null}
           </View>
         );
       })}

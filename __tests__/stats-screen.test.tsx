@@ -209,6 +209,46 @@ describe('StatsScreen', () => {
     expect(screen.queryByText(/ориентира/)).toBeNull();
   });
 
+  it('shows protein per kg of the latest weight against the EFSA adult intake', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1650);
+    await setWeightForDay(db, TEST_USER, 90, addDays(today, -20));
+    await setWeightForDay(db, TEST_USER, 80, addDays(today, -2));
+    const first = await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Белки: 24%, 1,3 г/кг')).toBeTruthy();
+    expect(screen.getByText('EFSA 0,83 г/кг')).toBeTruthy();
+    expect(screen.queryByText(/ориентира/)).toBeNull();
+    await first.unmount();
+
+    await setWeightForDay(db, TEST_USER, 125, today);
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByText('Белки: 24%, 0,8 г/кг, ниже ориентира')).toBeTruthy();
+  });
+
+  it('leaves protein per kg out for teenagers, whose intakes differ by age', async () => {
+    const today = toLocalDate();
+    await saveProfile(db, {
+      userId: TEST_USER,
+      sex: 'male',
+      birthDate: addDays(today, -16 * 366),
+      heightCm: 170,
+      activityLevel: 'light',
+      goal: 'maintain',
+      targetKcal: 2400,
+      proteinG: 90,
+      fatG: 80,
+      carbsG: 300,
+      macrosCustom: false,
+    });
+    await entry(addDays(today, -1), 1650);
+    await setWeightForDay(db, TEST_USER, 60, addDays(today, -2));
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Белки: 24%')).toBeTruthy();
+    expect(screen.queryByText(/г\/кг/)).toBeNull();
+  });
+
   it('says when a share is outside the EFSA range, and waits for a finished day', async () => {
     const today = toLocalDate();
     await addEntry(db, {
