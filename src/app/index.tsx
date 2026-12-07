@@ -30,6 +30,7 @@ import {
 } from '@/db/schema';
 import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
+import { ShareDay } from '@/features/export/ShareDay';
 import { FastBanner } from '@/features/fasting/FastBanner';
 import { DayExtras } from '@/features/nutrients/DayExtras';
 import { waterAmount } from '@/features/water/model';
@@ -59,6 +60,7 @@ function Diary({ profile }: { profile: Profile }) {
   const activities = useActivities(date);
   const entries = diary.data ?? [];
   const previousEntries = previous.data ?? [];
+  const burned = burnedKcal(activities.data ?? []);
 
   // Until the day's entries arrive, zero totals and empty meals would be wrong for a moment;
   // the same goes for the norm while burned calories that raise it are loading.
@@ -78,7 +80,7 @@ function Diary({ profile }: { profile: Profile }) {
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
       <DayHeader date={date} />
       <UndoDelete date={date} />
-      <Summary profile={profile} entries={entries} burned={burnedKcal(activities.data ?? [])} />
+      <Summary profile={profile} entries={entries} burned={burned} />
       <FastBanner date={date} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
       {mealValues.map((meal) => (
@@ -97,6 +99,12 @@ function Diary({ profile }: { profile: Profile }) {
       />
       <WaterCard date={date} goalMl={profile.waterGoalMl} glassMl={profile.waterGlassMl} />
       <NoteCard date={date} />
+      <ShareDay
+        date={date}
+        entries={entries}
+        targetKcal={dayTarget(profile, burned)}
+        burnedKcal={burned}
+      />
       <RepeatDay date={date} entries={entries} />
     </ScrollView>
   );

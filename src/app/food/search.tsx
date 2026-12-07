@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -284,7 +285,8 @@ export default function FoodSearchScreen() {
   );
 }
 
-type T = ReturnType<typeof useTranslation>['t'];
+/** i18next's own type: the one inferred from useTranslation gets too deep for tsc. */
+type T = TFunction;
 
 function per100Line(t: T, f: Per100) {
   return t('search.per100', {
