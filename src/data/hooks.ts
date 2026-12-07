@@ -67,6 +67,7 @@ import {
   listDailyTotals,
   listEntriesBetween,
   listEntriesByDate,
+  lastMealAt,
   listRecentEntries,
   searchEntries,
   updateEntry,
@@ -142,6 +143,7 @@ export const queryKeys = {
     ['diary', userId, 'between', from, to] as const,
   /** Under the diary key, so any change to entries refreshes the results. */
   diarySearch: (userId: string, query: string) => ['diary', userId, 'search', query] as const,
+  lastMeal: (userId: string) => ['diary', userId, 'last-meal'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   foodAll: ['food'] as const,
@@ -966,6 +968,22 @@ export function useDeleteMeasurement() {
   return useMutation({
     mutationFn: (id: string) => deleteMeasurement(db, id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.measurements(userId) }),
+  });
+}
+
+/**
+ * When the latest meal of the last day was logged, to start a fast from it; under the diary
+ * key, so logging or deleting an entry refreshes it.
+ */
+export function useLastMealAt() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.lastMeal(userId),
+    queryFn: () => {
+      const now = new Date();
+      return lastMealAt(db, userId, new Date(now.getTime() - 24 * 3_600_000), now);
+    },
   });
 }
 

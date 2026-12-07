@@ -7,6 +7,7 @@ import {
   useDeleteFast,
   useEndFast,
   useFastHistory,
+  useLastMealAt,
   useSetFastNotify,
   useStartFast,
 } from '@/data/hooks';
@@ -72,6 +73,8 @@ function StartFast({ plan: initialPlan }: { plan: FastPlan }) {
   const [time, setTime] = useState('');
   const [showError, setShowError] = useState(false);
   const parsed = parseStartTime(time, new Date());
+  const lastMeal = useLastMealAt().data;
+  const lastMealTime = lastMeal ? formatClock(new Date(lastMeal)) : null;
 
   const submit = () => {
     const at = parseStartTime(time, new Date());
@@ -104,6 +107,20 @@ function StartFast({ plan: initialPlan }: { plan: FastPlan }) {
         hint={t('fasting.startTimeHint')}
         error={showError && 'error' in parsed ? t('fasting.startTimeInvalid') : null}
       />
+      {lastMealTime && time !== lastMealTime ? (
+        <View style={styles.fromDiary}>
+          <Button
+            variant="secondary"
+            title={t('fasting.fromDiary', { time: lastMealTime })}
+            accessibilityLabel={t('fasting.fromDiaryLabel', { time: lastMealTime })}
+            onPress={() => {
+              setTime(lastMealTime);
+              setShowError(false);
+            }}
+          />
+          <AppText variant="caption">{t('fasting.fromDiaryHint')}</AppText>
+        </View>
+      ) : null}
       {start.isError ? (
         <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
       ) : null}
@@ -310,6 +327,7 @@ function History({ fasts }: { fasts: Fast[] }) {
 }
 
 const styles = StyleSheet.create({
+  fromDiary: { gap: 4, alignItems: 'flex-start' },
   container: { padding: 16, gap: 12, paddingBottom: 40 },
   gap: { gap: 12 },
   timer: { gap: 4 },
