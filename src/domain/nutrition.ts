@@ -259,6 +259,20 @@ export function kcalFromMacros(n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>):
  */
 export const EFSA_ENERGY_RANGES = { fat: [20, 35], carbs: [45, 60] } as const;
 
+/**
+ * EFSA population reference intake of protein for adults, older adults included (EFSA 2012
+ * dietary reference values for protein): g per kg of body weight a day. Children's values
+ * depend on age, so it is used only from PROTEIN_PRI_MIN_AGE.
+ */
+export const EFSA_PROTEIN_PRI_G_PER_KG = 0.83;
+export const PROTEIN_PRI_MIN_AGE = 18;
+
+/** Protein in g per kg of body weight, rounded to 0.1; null without a usable weight. */
+export function proteinPerKg(proteinG: number, weightKg: number | null): number | null {
+  if (weightKg == null || !(weightKg > 0)) return null;
+  return Math.round((proteinG / weightKg) * 10) / 10;
+}
+
 export interface MacroShares {
   protein: number;
   fat: number;

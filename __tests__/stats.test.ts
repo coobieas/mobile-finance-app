@@ -3,6 +3,7 @@
  */
 import {
   barScale,
+  eatingWindow,
   fillPeriod,
   mealShares,
   periodRange,
@@ -345,5 +346,39 @@ describe('this week', () => {
       emptyDays: 1,
     });
     expect(weekBudget([], '2026-12-07', 1800)).toMatchObject({ eaten: 0, emptyDays: 0 });
+  });
+});
+
+describe('eatingWindow', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
+  const logged = (localDate: string, eaten: Date, created = eaten) => ({
+    localDate,
+    eatenAt: eaten.toISOString(),
+    createdAt: created.toISOString(),
+  });
+
+  it('averages the first and last entry of finished days logged on their own day', () => {
+    const entries = [
+      logged('2026-12-01', at(1, 20)),
+      logged('2026-12-01', at(1, 8)),
+      logged('2026-12-02', at(2, 9)),
+      logged('2026-12-02', at(2, 19)),
+      logged('2026-12-02', at(2, 21)),
+      logged('2026-12-03', at(3, 7, 30)),
+      // Added to 2 December the day after: midday stands in for its time.
+      logged('2026-12-02', at(2, 12), at(3, 9)),
+      // Today is still going.
+      logged('2026-12-04', at(4, 6)),
+    ];
+    expect(eatingWindow(entries, '2026-12-04')).toEqual({
+      firstMinute: Math.round((8 * 60 + 9 * 60 + 7 * 60 + 30) / 3),
+      lastMinute: Math.round((20 * 60 + 21 * 60 + 7 * 60 + 30) / 3),
+      days: 3,
+    });
+  });
+
+  it('waits for three finished days', () => {
+    const entries = [logged('2026-12-01', at(1, 8)), logged('2026-12-02', at(2, 8))];
+    expect(eatingWindow(entries, '2026-12-04')).toBeNull();
   });
 });
