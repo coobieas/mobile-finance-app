@@ -29,6 +29,7 @@ import {
   getProfile,
   saveProfile,
   setActivityToTarget,
+  setWaterGlass,
   type ProfileInput,
 } from '@/repositories/profile';
 import { getRecipe, saveRecipe } from '@/repositories/recipes';
@@ -422,6 +423,23 @@ describe('parseBackup', () => {
     delete older.data.profiles[0].waterGoalMl;
     const parsedOlder = parseBackup(JSON.stringify(older));
     expect(parsedOlder.ok && parsedOlder.backup.data.profiles[0]?.waterGoalMl).toBeNull();
+  });
+
+  it('carries the glass size, and gives copies made before it the ordinary glass', async () => {
+    await saveProfile(oldPhone, profile(OLD_PHONE, 1600), at(1));
+    await setWaterGlass(oldPhone, OLD_PHONE, 500, at(2));
+    const file = await exportBackup(oldPhone, OLD_PHONE, at(30));
+    restoreBackup(newPhone, NEW_PHONE, file);
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ waterGlassMl: 500 });
+
+    const older = JSON.parse(JSON.stringify(file));
+    delete older.data.profiles[0].waterGlassMl;
+    const parsedOlder = parseBackup(JSON.stringify(older));
+    expect(parsedOlder.ok).toBe(true);
+    if (!parsedOlder.ok) return;
+    const fresh = await createTestDb();
+    restoreBackup(fresh, NEW_PHONE, parsedOlder.backup);
+    expect(await getProfile(fresh, NEW_PHONE)).toMatchObject({ waterGlassMl: 250 });
   });
 
   it('carries the target weight, and reads copies made before it existed', async () => {

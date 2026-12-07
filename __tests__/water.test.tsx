@@ -6,13 +6,13 @@ import ProfileScreen from '@/app/profile';
 import WaterGoalScreen from '@/app/water-goal';
 import {
   EFSA_DRINKS_ML,
-  GLASS_ML,
+  GLASS_SIZES_ML,
   parseWaterGoal,
   waterAmount,
   waterGoalToInput,
 } from '@/features/water/model';
 import { addDays, toLocalDate } from '@/lib/local-date';
-import { getProfile, saveProfile, setWaterGoal } from '@/repositories/profile';
+import { getProfile, saveProfile, setWaterGlass, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import * as waterRepository from '@/repositories/water';
 import { addWater, listDailyWater, removeLastWater, waterForDay } from '@/repositories/water';
@@ -39,7 +39,7 @@ describe('waterAmount', () => {
     expect(waterAmount(750)).toEqual({ unit: 'ml', value: '750' });
     expect(waterAmount(1000)).toEqual({ unit: 'l', value: '1' });
     expect(waterAmount(1250)).toEqual({ unit: 'l', value: '1,25' });
-    expect(waterAmount(GLASS_ML * 7)).toEqual({ unit: 'l', value: '1,75' });
+    expect(waterAmount(250 * 7)).toEqual({ unit: 'l', value: '1,75' });
   });
 });
 
@@ -61,6 +61,33 @@ describe('water goal', () => {
   it('suggests what EFSA counts as adequate from drinks', () => {
     // 2.0 l (women) and 2.5 l (men) of total water, about a fifth of it from food.
     expect(EFSA_DRINKS_ML).toEqual({ female: 1600, male: 2000 });
+  });
+});
+
+describe('glass size', () => {
+  const input = {
+    userId: 'u',
+    sex: 'female' as const,
+    birthDate: '1990-01-01',
+    heightCm: 165,
+    activityLevel: 'light' as const,
+    goal: 'maintain' as const,
+    targetKcal: 1800,
+    proteinG: 90,
+    fatG: 60,
+    carbsG: 220,
+    macrosCustom: false,
+  };
+
+  it('is an ordinary 250 ml glass until another one is chosen', async () => {
+    expect(GLASS_SIZES_ML).toContain(250);
+    expect(await saveProfile(db, input, at(0))).toMatchObject({ waterGlassMl: 250 });
+    await setWaterGlass(db, 'u', 330, at(1));
+    // Editing the profile later keeps the chosen glass.
+    expect(await saveProfile(db, { ...input, heightCm: 166 }, at(2))).toMatchObject({
+      heightCm: 166,
+      waterGlassMl: 330,
+    });
   });
 });
 
@@ -118,6 +145,15 @@ describe('water on the diary', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Убрать последний стакан воды' }));
     expect(await screen.findByLabelText('Вода: 750 мл')).toBeTruthy();
     await waitFor(async () => expect(await waterForDay(db, TEST_USER, toLocalDate())).toBe(750));
+  });
+
+  it('adds a glass of the chosen size', async () => {
+    await setWaterGlass(db, TEST_USER, 330);
+    await renderWithApp(<DiaryScreen />, db);
+    const add = await screen.findByRole('button', { name: 'Добавить стакан воды, 330 мл' });
+    expect(screen.getByText('+ 330 мл')).toBeTruthy();
+    await fireEvent.press(add);
+    expect(await screen.findByLabelText('Вода: 330 мл')).toBeTruthy();
   });
 
   it("shows no amount until the day's water has loaded", async () => {
@@ -219,6 +255,23 @@ describe('water goal screen', () => {
     await fireEvent.press(screen.getByText('Убрать цель'));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGoalMl: null });
+  });
+
+  it('saves the glass size as soon as it is picked', async () => {
+    await profile('female');
+    await renderWithApp(<WaterGoalScreen />, db);
+
+    const ordinary = await screen.findByRole('radio', { name: '250 мл' });
+    expect(ordinary).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: '500 мл' }));
+    expect(screen.getByRole('radio', { name: '500 мл' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '250 мл' })).not.toBeChecked();
+    await waitFor(async () =>
+      expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGlassMl: 500 }),
+    );
+    // The goal is untouched and the screen stays open.
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGoalMl: null });
+    expect(router.back).not.toHaveBeenCalled();
   });
 
   it('is linked from the profile', async () => {

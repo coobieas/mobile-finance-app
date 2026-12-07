@@ -88,6 +88,7 @@ import {
   getProfile,
   saveProfile,
   setActivityToTarget,
+  setWaterGlass,
   setWaterGoal,
   type ProfileInput,
 } from '@/repositories/profile';
@@ -796,7 +797,6 @@ export function useSetActivityToTarget() {
   });
 }
 
-/** Saved sets of foods, the most recently used first. */
 /** Sets or removes (null) the daily water goal, in ml. */
 export function useSetWaterGoal() {
   const db = useDb();
@@ -808,6 +808,18 @@ export function useSetWaterGoal() {
   });
 }
 
+/** Sets how much one tap on the water card adds, in ml. */
+export function useSetWaterGlass() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ml: number) => setWaterGlass(db, userId, ml),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+  });
+}
+
+/** Saved sets of foods, the most recently used first. */
 export function useMealSets() {
   const db = useDb();
   const userId = useUserId();

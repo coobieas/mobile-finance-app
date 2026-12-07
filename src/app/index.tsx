@@ -31,7 +31,7 @@ import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
 import { FastBanner } from '@/features/fasting/FastBanner';
 import { DayExtras } from '@/features/nutrients/DayExtras';
-import { GLASS_ML, waterAmount } from '@/features/water/model';
+import { waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
@@ -94,7 +94,7 @@ function Diary({ profile }: { profile: Profile }) {
         activities={activities.data ?? []}
         addedToTarget={profile.activityToTarget}
       />
-      <WaterCard date={date} goalMl={profile.waterGoalMl} />
+      <WaterCard date={date} goalMl={profile.waterGoalMl} glassMl={profile.waterGlassMl} />
       <NoteCard date={date} />
     </ScrollView>
   );
@@ -233,12 +233,20 @@ function NoteCard({ date }: { date: LocalDate }) {
   );
 }
 
-/** Water of the day in glasses: one tap adds a glass, the minus takes the last one back. */
 /**
- * Water drunk on the day, with a glass added or taken back by tapping. Tapping the amount opens
- * the daily goal; with a goal set the card shows how much of it is done.
+ * Water drunk on the day: the plus adds a glass of the size chosen in the water settings, the
+ * minus takes the last drink back. Tapping the amount opens those settings and the daily goal;
+ * with a goal set the card shows how much of it is done.
  */
-function WaterCard({ date, goalMl }: { date: LocalDate; goalMl: number | null }) {
+function WaterCard({
+  date,
+  goalMl,
+  glassMl,
+}: {
+  date: LocalDate;
+  goalMl: number | null;
+  glassMl: number;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const water = useWater(date);
@@ -285,10 +293,10 @@ function WaterCard({ date, goalMl }: { date: LocalDate; goalMl: number | null })
         />
         <Button
           variant="secondary"
-          title={t('water.add', { ml: GLASS_ML })}
-          accessibilityLabel={t('water.addLabel', { ml: GLASS_ML })}
+          title={t('water.add', { ml: glassMl })}
+          accessibilityLabel={t('water.addLabel', { ml: glassMl })}
           loading={add.isPending}
-          onPress={() => add.mutate({ date, ml: GLASS_ML })}
+          onPress={() => add.mutate({ date, ml: glassMl })}
         />
       </View>
       {goalMl != null && water.isSuccess ? (

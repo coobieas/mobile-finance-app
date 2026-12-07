@@ -50,6 +50,8 @@ export const profiles = sqliteTable('profiles', {
   activityToTarget: integer('activity_to_target', { mode: 'boolean' }).notNull().default(false),
   /** Daily water goal, ml; null when the person has not set one. */
   waterGoalMl: integer('water_goal_ml'),
+  /** What one tap on the diary's water card adds, ml (one of GLASS_SIZES_ML). */
+  waterGlassMl: integer('water_glass_ml').notNull().default(250),
 });
 
 export const weightLogs = sqliteTable(
