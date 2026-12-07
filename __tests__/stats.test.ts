@@ -13,9 +13,10 @@ import {
   weightChart,
   weekBudget,
   weekdayAverages,
+  weeklyAverages,
   weekStart,
 } from '@/features/stats/model';
-import { formatShortDay, weekdayName } from '@/lib/format';
+import { formatShortDate, formatShortDay, weekdayName } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
 import type { DayTotals } from '@/repositories/diary';
 import type { Db } from '@/repositories/types';
@@ -80,6 +81,7 @@ describe('statistics model', () => {
 
   it('formats a compact day label', () => {
     expect(formatShortDay(TODAY, 'ru')).toBe('3 дек., чт');
+    expect(formatShortDate('2026-11-30', 'ru')).toBe('30 нояб.');
   });
 });
 
@@ -315,6 +317,57 @@ describe('weekdayAverages', () => {
   it('names the days in Russian', () => {
     expect(weekdayName(1, 'ru', 'short')).toBe('пн');
     expect(weekdayName(0, 'ru', 'long')).toBe('воскресенье');
+  });
+});
+
+describe('weeklyAverages', () => {
+  const day = (localDate: string, kcal: number, entries = 1): DayTotals => ({
+    localDate,
+    kcal,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+    entries,
+  });
+  const today = '2026-12-08'; // a Tuesday
+
+  it('averages finished days with entries of each calendar week, newest first', () => {
+    const days = fillPeriod(
+      [
+        day('2026-12-08', 700), // today: still going
+        day('2026-12-07', 2100), // Monday of this week
+        day('2026-12-06', 2400), // Sunday of last week
+        day('2026-12-01', 1600),
+        day('2026-11-29', 0, 0),
+        day('2026-11-20', 1800), // Friday, two weeks back
+      ],
+      today,
+      '30',
+    );
+    const result = weeklyAverages(days, today);
+    expect(result?.map((w) => [w.from, w.to, w.kcal, w.days])).toEqual([
+      ['2026-12-07', '2026-12-08', 2100, 1],
+      ['2026-11-30', '2026-12-06', 2000, 2],
+      ['2026-11-23', '2026-11-29', null, 0],
+      ['2026-11-16', '2026-11-22', 1800, 1],
+      // The period starts on Monday 9 November: the 30th day back.
+      ['2026-11-09', '2026-11-15', null, 0],
+    ]);
+  });
+
+  it('starts the first week where the period starts', () => {
+    const days = fillPeriod([day('2026-11-12', 1500), day('2026-12-02', 1700)], '2026-12-10', '30');
+    const result = weeklyAverages(days, '2026-12-10');
+    expect(result?.at(-1)).toEqual({ from: '2026-11-11', to: '2026-11-15', kcal: 1500, days: 1 });
+  });
+
+  it('has no trend with a single week of entries', () => {
+    const days = fillPeriod([day('2026-12-01', 2000), day('2026-12-03', 1800)], today, '30');
+    expect(weeklyAverages(days, today)).toBeNull();
+    // Today alone does not count.
+    const withToday = fillPeriod([day('2026-12-08', 900), day('2026-12-02', 1800)], today, '30');
+    expect(weeklyAverages(withToday, today)).toBeNull();
+    expect(weeklyAverages([], today)).toBeNull();
   });
 });
 

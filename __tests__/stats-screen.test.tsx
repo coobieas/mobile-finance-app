@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import StatsScreen from '@/app/stats';
-import { weekdayName } from '@/lib/format';
+import { weekStart } from '@/features/stats/model';
+import { formatDayMonth, weekdayName } from '@/lib/format';
 import { addDays, fromLocalDate, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
 import { saveProfile, setActivityToTarget, setWaterGoal } from '@/repositories/profile';
@@ -448,6 +449,40 @@ describe('StatsScreen', () => {
       screen.getByLabelText(`${name(before)}: в среднем 2200 ккал, дней с записями: 1`),
     ).toBeTruthy();
     expect(screen.getByLabelText(`${name(today)}: нет законченных дней с записями`)).toBeTruthy();
+  });
+
+  it('shows calories by calendar week for 30 and 90 days', async () => {
+    const today = toLocalDate();
+    const lastWeek = addDays(weekStart(today), -3); // a Friday of last week
+    const twoWeeksAgo = addDays(weekStart(today), -10);
+    await entry(lastWeek, 1800);
+    await entry(addDays(lastWeek, -1), 2200);
+    await entry(twoWeeksAgo, 2500);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    expect(screen.queryByText('По неделям')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));
+    expect(await screen.findByText('По неделям')).toBeTruthy();
+    const span = (from: string) =>
+      `Неделя с ${formatDayMonth(from, today, 'ru')} по ${formatDayMonth(addDays(from, 6), today, 'ru')}`;
+    expect(
+      await screen.findByLabelText(
+        `${span(weekStart(lastWeek))}: в среднем 2000 ккал, дней с записями: 2`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(
+        `${span(weekStart(twoWeeksAgo))}: в среднем 2500 ккал, дней с записями: 1`,
+      ),
+    ).toBeTruthy();
+    // Newest week first; the 30 days reach into five or six calendar weeks.
+    const rows = screen.getAllByTestId('week-average');
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows[0].props.accessibilityLabel).toMatch(
+      new RegExp(`^Неделя с ${formatDayMonth(weekStart(today), today, 'ru')} по `),
+    );
   });
 
   it('says so instead of listing empty days when the period has no entries', async () => {

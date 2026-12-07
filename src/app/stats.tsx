@@ -32,6 +32,7 @@ import {
   topFoods,
   weekBudget,
   weekdayAverages,
+  weeklyAverages,
   weekStart,
   weightChart,
   type Period,
@@ -41,7 +42,14 @@ import { SharePeriod } from '@/features/export/SharePeriod';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
-import { formatDayMonth, formatNum, formatShortDay, relativeDay, weekdayName } from '@/lib/format';
+import {
+  formatDayMonth,
+  formatNum,
+  formatShortDate,
+  formatShortDay,
+  relativeDay,
+  weekdayName,
+} from '@/lib/format';
 import { addDays, ageOn, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
@@ -106,7 +114,10 @@ function Stats({ profile }: { profile: Profile }) {
                 summary={summary}
               />
               {period !== '7' ? (
-                <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
+                <>
+                  <WeekBars days={days} today={today} targetKcal={profile.targetKcal} />
+                  <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
+                </>
               ) : null}
               <MealSharesCard from={from} to={to} />
               <EatingWindowCard from={from} to={to} today={today} />
@@ -721,6 +732,69 @@ function KcalBar({ kcal, scale, targetKcal }: { kcal: number; scale: number; tar
         ]}
       />
     </View>
+  );
+}
+
+/**
+ * Average calories of each calendar week in the period, newest first, on the same kind of scale
+ * as the day bars, so a trend shows without reading ninety rows. Shown for 30 and 90 days.
+ */
+function WeekBars({
+  days,
+  today,
+  targetKcal,
+}: {
+  days: DayTotals[];
+  today: LocalDate;
+  targetKcal: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const weeks = weeklyAverages(days, today);
+  if (!weeks) return null;
+  const scale = Math.max(targetKcal * 1.25, ...weeks.map((w) => w.kcal ?? 0), 1);
+
+  return (
+    <>
+      <SectionTitle>{t('stats.weeks.title')}</SectionTitle>
+      <Card style={styles.days}>
+        {weeks.map((w) => {
+          const value = w.kcal != null ? t('stats.dayValue', { kcal: formatNum(w.kcal) }) : null;
+          const range = {
+            from: formatDayMonth(w.from, today, i18n.language),
+            to: formatDayMonth(w.to, today, i18n.language),
+          };
+          return (
+            <View
+              key={w.from}
+              accessible
+              accessibilityLabel={
+                value
+                  ? t('stats.weeks.label', { ...range, value, days: w.days })
+                  : t('stats.weeks.labelNone', range)
+              }
+              style={styles.day}
+              testID="week-average"
+            >
+              <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
+                {t('stats.weeks.start', { day: formatShortDate(w.from, i18n.language) })}
+              </AppText>
+              <KcalBar kcal={w.kcal ?? 0} scale={scale} targetKcal={targetKcal} />
+              <AppText
+                variant="caption"
+                style={[styles.dayValue, value ? { color: c.text } : null]}
+                numberOfLines={1}
+              >
+                {value ?? '—'}
+              </AppText>
+            </View>
+          );
+        })}
+        <AppText variant="caption" style={styles.weekdayHint}>
+          {t('stats.weeks.hint')}
+        </AppText>
+      </Card>
+    </>
   );
 }
 
