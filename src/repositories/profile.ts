@@ -15,7 +15,13 @@ export type ProfileInput = Omit<
   | 'targetWeightKg'
   | 'activityToTarget'
   | 'waterGoalMl'
-> & { targetWeightKg?: number | null; activityToTarget?: boolean; waterGoalMl?: number | null };
+  | 'waterGlassMl'
+> & {
+  targetWeightKg?: number | null;
+  activityToTarget?: boolean;
+  waterGoalMl?: number | null;
+  waterGlassMl?: number;
+};
 
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const row = await db
@@ -70,5 +76,18 @@ export async function setWaterGoal(
   await db
     .update(profiles)
     .set({ waterGoalMl: ml, updatedAt: nowIso(now) })
+    .where(eq(profiles.userId, userId));
+}
+
+/** Sets how much one tap on the diary's water card adds, in ml. */
+export async function setWaterGlass(
+  db: Db,
+  userId: string,
+  ml: number,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(profiles)
+    .set({ waterGlassMl: ml, updatedAt: nowIso(now) })
     .where(eq(profiles.userId, userId));
 }

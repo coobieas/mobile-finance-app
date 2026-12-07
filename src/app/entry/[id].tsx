@@ -43,6 +43,7 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
   const copy = useCopyEntries();
   const today = useToday();
   const setDate = useSession((s) => s.setSelectedDate);
+  const setDeleted = useSession((s) => s.setDeletedEntry);
   const [manual, setManual] = useState(!details || entry.grams == null);
   // The day the entry is saved to; arrows above the form move it to another day.
   const [date, setDay] = useState(entry.localDate);
@@ -67,7 +68,14 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       {
         text: t('common.delete'),
         style: 'destructive',
-        onPress: () => remove.mutate(entry.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(entry.id, {
+            onSuccess: () => {
+              // The diary offers to bring it back.
+              setDeleted({ id: entry.id, name: entry.name, localDate: entry.localDate });
+              router.back();
+            },
+          }),
       },
     ]);
 

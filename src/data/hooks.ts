@@ -56,6 +56,7 @@ import {
   addEntry,
   copyEntries,
   deleteEntry,
+  restoreEntry,
   getEntry,
   listDailyTotals,
   listEntriesBetween,
@@ -87,6 +88,7 @@ import {
   getProfile,
   saveProfile,
   setActivityToTarget,
+  setWaterGlass,
   setWaterGoal,
   type ProfileInput,
 } from '@/repositories/profile';
@@ -290,6 +292,17 @@ export function useDeleteEntry() {
 }
 
 /** Recent diary items, filtered by name. Lives under the diary key, so new entries refresh it. */
+/** Brings back a deleted entry (the undo after a delete). */
+export function useRestoreEntry() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => restoreEntry(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
 export function useRecentEntries(query: string) {
   const db = useDb();
   const userId = useUserId();
@@ -784,7 +797,6 @@ export function useSetActivityToTarget() {
   });
 }
 
-/** Saved sets of foods, the most recently used first. */
 /** Sets or removes (null) the daily water goal, in ml. */
 export function useSetWaterGoal() {
   const db = useDb();
@@ -796,6 +808,18 @@ export function useSetWaterGoal() {
   });
 }
 
+/** Sets how much one tap on the water card adds, in ml. */
+export function useSetWaterGlass() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ml: number) => setWaterGlass(db, userId, ml),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+  });
+}
+
+/** Saved sets of foods, the most recently used first. */
 export function useMealSets() {
   const db = useDb();
   const userId = useUserId();

@@ -17,6 +17,7 @@ import {
   useDiary,
   useProfile,
   useRemoveLastWater,
+  useRestoreEntry,
   useWater,
 } from '@/data/hooks';
 import {
@@ -30,7 +31,7 @@ import { sumNutrients } from '@/domain/nutrition';
 import { burnedKcal, dayTarget } from '@/features/activity/model';
 import { FastBanner } from '@/features/fasting/FastBanner';
 import { DayExtras } from '@/features/nutrients/DayExtras';
-import { GLASS_ML, waterAmount } from '@/features/water/model';
+import { waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
@@ -75,6 +76,7 @@ function Diary({ profile }: { profile: Profile }) {
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
       <DayHeader date={date} />
+      <UndoDelete date={date} />
       <Summary profile={profile} entries={entries} burned={burnedKcal(activities.data ?? [])} />
       <FastBanner date={date} />
       {diary.isError ? <AppText variant="muted">{t('common.loadError')}</AppText> : null}
@@ -92,13 +94,52 @@ function Diary({ profile }: { profile: Profile }) {
         activities={activities.data ?? []}
         addedToTarget={profile.activityToTarget}
       />
-      <WaterCard date={date} goalMl={profile.waterGoalMl} />
+      <WaterCard date={date} goalMl={profile.waterGoalMl} glassMl={profile.waterGlassMl} />
       <NoteCard date={date} />
     </ScrollView>
   );
 }
 
 /** Workouts of the day with the calories they burned; each opens for editing. */
+/**
+ * After an entry is deleted, its day offers to bring it back. It stays until the person
+ * restores or hides it (no timer, so nobody has to be quick), or deletes another entry.
+ */
+function UndoDelete({ date }: { date: LocalDate }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const deleted = useSession((s) => s.deletedEntry);
+  const setDeleted = useSession((s) => s.setDeletedEntry);
+  const restore = useRestoreEntry();
+  if (!deleted || deleted.localDate !== date) return null;
+
+  return (
+    <Card style={styles.undo}>
+      <AppText accessibilityLiveRegion="polite" style={styles.flex}>
+        {t('diary.deleted', { name: deleted.name })}
+      </AppText>
+      {restore.isError ? (
+        <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
+      ) : null}
+      <View style={styles.undoActions}>
+        <Button
+          variant="ghost"
+          title={t('diary.undoHide')}
+          accessibilityLabel={t('diary.undoHideLabel')}
+          onPress={() => setDeleted(null)}
+        />
+        <Button
+          variant="secondary"
+          title={t('diary.undo')}
+          accessibilityLabel={t('diary.undoLabel', { name: deleted.name })}
+          loading={restore.isPending}
+          onPress={() => restore.mutate(deleted.id, { onSuccess: () => setDeleted(null) })}
+        />
+      </View>
+    </Card>
+  );
+}
+
 function ActivityCard({
   date,
   activities,
@@ -192,12 +233,20 @@ function NoteCard({ date }: { date: LocalDate }) {
   );
 }
 
-/** Water of the day in glasses: one tap adds a glass, the minus takes the last one back. */
 /**
- * Water drunk on the day, with a glass added or taken back by tapping. Tapping the amount opens
- * the daily goal; with a goal set the card shows how much of it is done.
+ * Water drunk on the day: the plus adds a glass of the size chosen in the water settings, the
+ * minus takes the last drink back. Tapping the amount opens those settings and the daily goal;
+ * with a goal set the card shows how much of it is done.
  */
-function WaterCard({ date, goalMl }: { date: LocalDate; goalMl: number | null }) {
+function WaterCard({
+  date,
+  goalMl,
+  glassMl,
+}: {
+  date: LocalDate;
+  goalMl: number | null;
+  glassMl: number;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const water = useWater(date);
@@ -244,10 +293,10 @@ function WaterCard({ date, goalMl }: { date: LocalDate; goalMl: number | null })
         />
         <Button
           variant="secondary"
-          title={t('water.add', { ml: GLASS_ML })}
-          accessibilityLabel={t('water.addLabel', { ml: GLASS_ML })}
+          title={t('water.add', { ml: glassMl })}
+          accessibilityLabel={t('water.addLabel', { ml: glassMl })}
           loading={add.isPending}
-          onPress={() => add.mutate({ date, ml: GLASS_ML })}
+          onPress={() => add.mutate({ date, ml: glassMl })}
         />
       </View>
       {goalMl != null && water.isSuccess ? (
@@ -487,6 +536,8 @@ const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 32 },
   flex: { flex: 1 },
   waterCard: { gap: 10 },
+  undo: { gap: 8 },
+  undoActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   water: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   waterButton: { minWidth: 48 },
   note: { gap: 4 },

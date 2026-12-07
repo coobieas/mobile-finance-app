@@ -5,9 +5,10 @@ import DiaryScreen from '@/app/index';
 import type { Meal } from '@/db/schema';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import * as diaryRepository from '@/repositories/diary';
-import { addEntry, listEntriesByDate } from '@/repositories/diary';
+import { addEntry, deleteEntry, getEntry, listEntriesByDate } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { useSession } from '@/stores/session';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
@@ -55,6 +56,7 @@ beforeEach(async () => {
   db = await createTestDb();
   jest.clearAllMocks();
   resetRouterMock();
+  useSession.setState({ selectedDate: null, deletedEntry: null });
 });
 
 describe('DiaryScreen', () => {
@@ -179,5 +181,47 @@ describe('DiaryScreen', () => {
     ]);
     // The day before is untouched.
     expect(await listEntriesByDate(db, TEST_USER, addDays(today, -1))).toHaveLength(3);
+  });
+});
+
+describe('undo after deleting an entry', () => {
+  async function deleted() {
+    await seedProfile();
+    const today = toLocalDate();
+    const kept = await entry(today, 'Кофе', 50);
+    const gone = await entry(today, 'Сырники', 420);
+    await deleteEntry(db, gone.id);
+    useSession.getState().setDeletedEntry({ id: gone.id, name: 'Сырники', localDate: today });
+    return { kept, gone, today };
+  }
+
+  it('brings the deleted entry back', async () => {
+    const { gone } = await deleted();
+    await renderWithApp(<DiaryScreen />, db);
+
+    expect(await screen.findByText('Запись «Сырники» удалена.')).toBeTruthy();
+    expect(screen.queryByText('420 ккал')).toBeNull();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Вернуть запись «Сырники» в дневник' }),
+    );
+
+    expect(await screen.findByText('Сырники')).toBeTruthy();
+    expect(screen.queryByText('Запись «Сырники» удалена.')).toBeNull();
+    expect(await getEntry(db, gone.id)).toMatchObject({ deletedAt: null });
+    expect(useSession.getState().deletedEntry).toBeNull();
+  });
+
+  it('can be hidden, and shows only on the day of the entry', async () => {
+    const { gone } = await deleted();
+    await renderWithApp(<DiaryScreen />, db);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Предыдущий день' }));
+    expect(screen.queryByText('Запись «Сырники» удалена.')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Следующий день' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Скрыть сообщение об удалении' }),
+    );
+    expect(screen.queryByText('Запись «Сырники» удалена.')).toBeNull();
+    expect(await getEntry(db, gone.id)).toBeNull();
   });
 });

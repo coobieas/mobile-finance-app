@@ -8,14 +8,25 @@ interface SessionState {
   userId: string | null;
   /** Day shown in the diary; null means "today", so the app follows midnight on its own. */
   selectedDate: LocalDate | null;
+  /** The diary entry deleted last, offered for undo on its day until restored or dismissed. */
+  deletedEntry: DeletedEntry | null;
   setUserId: (userId: string) => void;
   setSelectedDate: (date: LocalDate) => void;
+  setDeletedEntry: (entry: DeletedEntry | null) => void;
+}
+
+export interface DeletedEntry {
+  id: string;
+  name: string;
+  localDate: LocalDate;
 }
 
 export const useSession = create<SessionState>()((set) => ({
   userId: null,
   selectedDate: null,
+  deletedEntry: null,
   setUserId: (userId) => set({ userId }),
+  setDeletedEntry: (deletedEntry) => set({ deletedEntry }),
   setSelectedDate: (date) => set({ selectedDate: date === toLocalDate() ? null : date }),
 }));
 
