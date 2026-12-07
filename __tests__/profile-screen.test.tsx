@@ -136,6 +136,23 @@ describe('ProfileScreen', () => {
     ]);
   });
 
+  it('shows the BMI of the latest weighing with its WHO class', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 80, today);
+    await renderWithApp(<ProfileScreen />, db);
+    // 80 / 1.8² = 24.7
+    expect(await screen.findByText('ИМТ 24,7: нормальный вес по классификации ВОЗ')).toBeTruthy();
+    expect(screen.getByText(/не отличает мышцы от жира/)).toBeTruthy();
+  });
+
+  it('shows no BMI under 20, where WHO uses charts by age', async () => {
+    await saveProfile(db, { ...base, birthDate: `${Number(y) - 19}-${m}-${d}` });
+    await setWeightForDay(db, TEST_USER, 80, today);
+    await renderWithApp(<ProfileScreen />, db);
+    expect((await screen.findAllByText('80 кг')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^ИМТ/)).toBeNull();
+  });
+
   it('keeps a hand-set norm when the weight changes', async () => {
     await saveProfile(db, { ...base, targetKcal: 2000, macrosCustom: true });
     await renderWithApp(<ProfileScreen />, db);
