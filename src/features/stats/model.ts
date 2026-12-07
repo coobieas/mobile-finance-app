@@ -5,7 +5,7 @@ import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 import type { DayTotals } from '@/repositories/diary';
 
-export const periodValues = ['7', '30'] as const;
+export const periodValues = ['7', '30', '90'] as const;
 export type Period = (typeof periodValues)[number];
 
 /** First and last day of a period that ends today. */
