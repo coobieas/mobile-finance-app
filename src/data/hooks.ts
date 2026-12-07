@@ -56,6 +56,7 @@ import {
   addEntry,
   copyEntries,
   deleteEntry,
+  restoreEntry,
   getEntry,
   listDailyTotals,
   listEntriesBetween,
@@ -290,6 +291,17 @@ export function useDeleteEntry() {
 }
 
 /** Recent diary items, filtered by name. Lives under the diary key, so new entries refresh it. */
+/** Brings back a deleted entry (the undo after a delete). */
+export function useRestoreEntry() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => restoreEntry(db, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
 export function useRecentEntries(query: string) {
   const db = useDb();
   const userId = useUserId();

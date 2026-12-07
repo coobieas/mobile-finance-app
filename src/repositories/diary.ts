@@ -124,6 +124,14 @@ export async function deleteEntry(db: Db, id: string, now: Date = new Date()): P
     .where(eq(diaryEntries.id, id));
 }
 
+/** Undoes a soft delete; the newer `updatedAt` makes the entry win over the deleted copy in a merge. */
+export async function restoreEntry(db: Db, id: string, now: Date = new Date()): Promise<void> {
+  await db
+    .update(diaryEntries)
+    .set({ deletedAt: null, updatedAt: nowIso(now) })
+    .where(eq(diaryEntries.id, id));
+}
+
 export interface RecentEntry {
   /** The latest diary entry for this food or name; repeating it copies its numbers. */
   entry: DiaryEntry;
