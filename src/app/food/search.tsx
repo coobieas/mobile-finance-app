@@ -24,7 +24,7 @@ import {
   useSaveOffProduct,
 } from '@/data/hooks';
 import { isMeal, type Food } from '@/db/schema';
-import type { Per100 } from '@/domain/nutrition';
+import { per100Line } from '@/features/food/per100-line';
 import { setMatches } from '@/features/meal-sets/model';
 import { SetRow } from '@/features/meal-sets/SetRow';
 import { defaultMealFor, formatNum } from '@/lib/format';
@@ -360,15 +360,6 @@ export default function FoodSearchScreen() {
 
 /** i18next's own type: the one inferred from useTranslation gets too deep for tsc. */
 type T = TFunction;
-
-function per100Line(t: T, f: Per100) {
-  return t('search.per100', {
-    kcal: formatNum(f.kcal100),
-    protein: formatNum(f.protein100, 1),
-    fat: formatNum(f.fat100, 1),
-    carbs: formatNum(f.carbs100, 1),
-  });
-}
 
 function offTitle(t: T, p: OffProduct) {
   const name = p.name ?? t('search.offUnnamed', { barcode: p.barcode });

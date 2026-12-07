@@ -87,6 +87,7 @@ import {
   getFood,
   getUserFoodByBarcode,
   listPortions,
+  listUserFoods,
   saveOffProduct,
   searchUserFoods,
   updateFood,
@@ -155,6 +156,8 @@ export const queryKeys = {
   backupState: (userId: string) => ['diary', userId, 'backup'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
+  /** Under the foods key, so saving or deleting a food refreshes the list. */
+  userFoods: (userId: string) => ['foods', userId, 'all'] as const,
   foodAll: ['food'] as const,
   food: (ref: string) => ['food', ref] as const,
   offSearch: (query: string) => ['off', 'search', query] as const,
@@ -390,6 +393,16 @@ export function useEntriesBetween(from: LocalDate, to: LocalDate) {
     queryKey: queryKeys.entriesBetween(userId, from, to),
     queryFn: () => listEntriesBetween(db, userId, from, to),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** All the person's foods by name, for the "Мои продукты" screen. */
+export function useUserFoods() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.userFoods(userId),
+    queryFn: () => listUserFoods(db, userId),
   });
 }
 
