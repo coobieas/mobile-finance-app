@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals } from '@/data/hooks';
+import { useDailyTotals, useNotesBetween } from '@/data/hooks';
 import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/features/calendar/model';
 import { summarize } from '@/features/stats/model';
 import { formatDay, formatNum, weekdayName } from '@/lib/format';
@@ -33,6 +33,8 @@ export default function CalendarScreen() {
   const { first, last } = monthRange(month);
   const totals = useDailyTotals(first, last);
   const kcalByDay = new Map((totals.data ?? []).map((d) => [d.localDate, d.kcal]));
+  const notes = useNotesBetween(first, last);
+  const withNote = new Set((notes.data ?? []).map((n) => n.localDate));
   // Like the stats average: finished days with entries, so today and later days stay out.
   const summary = summarize(
     (totals.data ?? []).filter((d) => d.localDate <= today),
@@ -78,6 +80,7 @@ export default function CalendarScreen() {
               const label = [
                 formatDay(date, today, i18n.language),
                 kcal != null ? t('calendar.kcal', { value: formatNum(kcal) }) : t('calendar.empty'),
+                withNote.has(date) ? t('calendar.noteMark') : null,
                 isToday ? t('calendar.todayMark') : null,
               ]
                 .filter(Boolean)
@@ -107,6 +110,12 @@ export default function CalendarScreen() {
                   <AppText variant="caption" style={styles.kcal} numberOfLines={1}>
                     {kcal != null ? formatNum(kcal) : ' '}
                   </AppText>
+                  {withNote.has(date) ? (
+                    <View
+                      style={[styles.noteDot, { backgroundColor: c.primary }]}
+                      testID="note-dot"
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -148,4 +157,5 @@ const styles = StyleSheet.create({
   },
   number: { fontSize: 16, lineHeight: 20 },
   kcal: { fontSize: 11, lineHeight: 14 },
+  noteDot: { position: 'absolute', top: 4, right: 4, width: 6, height: 6, borderRadius: 3 },
 });

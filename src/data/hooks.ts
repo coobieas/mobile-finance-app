@@ -171,6 +171,8 @@ export const queryKeys = {
   note: (userId: string, date: LocalDate) => ['notes', userId, date] as const,
   /** Under the notes key, so editing a note refreshes the results. */
   noteSearch: (userId: string, query: string) => ['notes', userId, 'search', query] as const,
+  notesBetween: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['notes', userId, 'between', from, to] as const,
   fasting: (userId: string) => ['fasting', userId] as const,
   activeFast: (userId: string) => ['fasting', userId, 'active'] as const,
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
@@ -243,6 +245,17 @@ export function useDiarySearch(query: string) {
     queryKey: queryKeys.diarySearch(userId, query),
     queryFn: () => searchEntries(db, userId, query),
     enabled: query.trim() !== '',
+  });
+}
+
+/** Notes of the days from `from` to `to`, oldest first; refreshed when a note changes. */
+export function useNotesBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.notesBetween(userId, from, to),
+    queryFn: () => listNotesBetween(db, userId, from, to),
+    placeholderData: keepPreviousData,
   });
 }
 

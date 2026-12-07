@@ -6,6 +6,7 @@ import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/feature
 import { formatDay } from '@/lib/format';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
+import { setNote } from '@/repositories/notes';
 import type { Db } from '@/repositories/types';
 import { useSession } from '@/stores/session';
 
@@ -131,6 +132,21 @@ describe('CalendarScreen', () => {
     await waitFor(() =>
       expect(screen.getByTestId('month-summary')).toHaveTextContent('В этом месяце записей нет.'),
     );
+  });
+
+  it('marks days with a note', async () => {
+    const today = toLocalDate();
+    const month = monthOf(addDays(today, -40));
+    const { first } = monthRange(month);
+    const day = addDays(first, 4);
+    await setNote(db, TEST_USER, day, 'Гости');
+    jest.mocked(useLocalSearchParams).mockReturnValue({ date: first });
+    await renderWithApp(<CalendarScreen />, db);
+
+    expect(
+      await screen.findByLabelText(`${formatDay(day, today, 'ru')}, нет записей, есть заметка`),
+    ).toBeTruthy();
+    expect(screen.getAllByTestId('note-dot')).toHaveLength(1);
   });
 
   it('has no average for a month with only today, which is still going', async () => {
