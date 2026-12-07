@@ -3,7 +3,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals, useEntriesBetween, useProfile, useWeightsBetween } from '@/data/hooks';
+import {
+  useDailyTotals,
+  useEntriesBetween,
+  useProfile,
+  useWaterBetween,
+  useWeightsBetween,
+} from '@/data/hooks';
 import type { Profile } from '@/db/schema';
 import {
   barScale,
@@ -21,6 +27,7 @@ import {
 } from '@/features/stats/model';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
+import { waterAmount, waterSummary } from '@/features/water/model';
 import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
@@ -68,6 +75,7 @@ function Stats({ profile }: { profile: Profile }) {
           <Average profile={profile} summary={summary} total={days.length} />
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
+          <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
@@ -278,6 +286,78 @@ function WeightCard({ profile, from, to }: { profile: Profile; from: string; to:
         onPress={() => router.push('/profile')}
         style={styles.start}
       />
+    </Card>
+  );
+}
+
+/**
+ * Average water a day and, with a goal, on how many days it was reached. Hidden for a period
+ * without water, so people who do not track it see nothing new.
+ */
+function WaterStatsCard({
+  profile,
+  from,
+  to,
+  today,
+  total,
+}: {
+  profile: Profile;
+  from: LocalDate;
+  to: LocalDate;
+  today: LocalDate;
+  total: number;
+}) {
+  const { t } = useTranslation();
+  const water = useWaterBetween(from, to);
+  const goalMl = profile.waterGoalMl;
+  const summary = waterSummary(water.data ?? [], today, goalMl);
+  if (!water.isSuccess || summary.loggedDays === 0) return null;
+  const liters = (ml: number) => {
+    const amount = waterAmount(ml);
+    return t(`water.${amount.unit}`, { value: amount.value });
+  };
+  // Rounded to 10 ml: the average of glasses is not more exact than that.
+  const average =
+    summary.averageMl != null ? liters(Math.round(summary.averageMl / 10) * 10) : null;
+
+  return (
+    <Card testID="water-stats">
+      <View
+        accessible
+        accessibilityLabel={
+          average
+            ? t('stats.water.label', { amount: average })
+            : `${t('stats.water.title')}. ${t('stats.water.notEnough')}`
+        }
+      >
+        <AppText variant="caption">{t('stats.water.title')}</AppText>
+        {average ? (
+          <AppText variant="big">{average}</AppText>
+        ) : (
+          <AppText variant="muted">{t('stats.water.notEnough')}</AppText>
+        )}
+      </View>
+      {goalMl != null && summary.goalDays != null ? (
+        <AppText variant="muted">
+          {t('stats.water.goalDays', { goal: liters(goalMl), reached: summary.goalDays, total })}
+        </AppText>
+      ) : null}
+      {average ? (
+        <AppText variant="caption">
+          {t('stats.water.averagedDays', { days: summary.averagedDays })}
+        </AppText>
+      ) : null}
+      <AppText variant="caption">
+        {t('stats.water.loggedDays', { logged: summary.loggedDays, total })}
+      </AppText>
+      {goalMl == null ? (
+        <Button
+          variant="ghost"
+          title={t('stats.water.setGoal')}
+          onPress={() => router.push('/water-goal')}
+          style={styles.start}
+        />
+      ) : null}
     </Card>
   );
 }

@@ -10,6 +10,7 @@ import {
   parseWaterGoal,
   waterAmount,
   waterGoalToInput,
+  waterSummary,
 } from '@/features/water/model';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { getProfile, saveProfile, setWaterGlass, setWaterGoal } from '@/repositories/profile';
@@ -61,6 +62,34 @@ describe('water goal', () => {
   it('suggests what EFSA counts as adequate from drinks', () => {
     // 2.0 l (women) and 2.5 l (men) of total water, about a fifth of it from food.
     expect(EFSA_DRINKS_ML).toEqual({ female: 1600, male: 2000 });
+  });
+});
+
+describe('waterSummary', () => {
+  const today = '2026-12-07';
+  it('averages finished days with water and counts the days at the goal', () => {
+    const days = [
+      { localDate: '2026-12-05', ml: 1800 },
+      { localDate: '2026-12-06', ml: 1200 },
+      { localDate: today, ml: 2000 },
+    ];
+    expect(waterSummary(days, today, 1600)).toEqual({
+      loggedDays: 3,
+      averageMl: 1500,
+      averagedDays: 2,
+      goalDays: 2,
+    });
+    expect(waterSummary(days, today, null).goalDays).toBeNull();
+  });
+
+  it('has no average while only today has water', () => {
+    expect(waterSummary([{ localDate: today, ml: 500 }], today, 2000)).toEqual({
+      loggedDays: 1,
+      averageMl: null,
+      averagedDays: 0,
+      goalDays: 0,
+    });
+    expect(waterSummary([], today, null)).toMatchObject({ loggedDays: 0, averageMl: null });
   });
 });
 

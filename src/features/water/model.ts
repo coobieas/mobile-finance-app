@@ -1,5 +1,7 @@
 import type { Sex } from '@/domain/nutrition';
 import { formatNum, parseNumber } from '@/lib/format';
+import type { LocalDate } from '@/lib/local-date';
+import type { DayWater } from '@/repositories/water';
 
 /**
  * What one tap on the water card can add: a small and an ordinary glass, a mug, a can and a
@@ -39,4 +41,34 @@ export function parseWaterGoal(text: string): number | null {
 /** A goal as typed into the field: litres with a decimal comma. */
 export function waterGoalToInput(ml: number): string {
   return formatNum(ml / 1000, 2);
+}
+
+export interface WaterSummary {
+  /** Days of the period with any water, today included. */
+  loggedDays: number;
+  /**
+   * Average ml a day over finished days with water: today is left out while it is still going,
+   * and so are days without water, which mostly mean "forgot to log".
+   */
+  averageMl: number | null;
+  averagedDays: number;
+  /** Days that reached the goal, today included once it has; null without a goal. */
+  goalDays: number | null;
+}
+
+/** Water over a period (days as `listDailyWater` gives them) for the stats screen. */
+export function waterSummary(
+  days: DayWater[],
+  today: LocalDate,
+  goalMl: number | null,
+): WaterSummary {
+  const logged = days.filter((d) => d.ml > 0);
+  const finished = logged.filter((d) => d.localDate !== today);
+  const sum = finished.reduce((acc, d) => acc + d.ml, 0);
+  return {
+    loggedDays: logged.length,
+    averageMl: finished.length > 0 ? sum / finished.length : null,
+    averagedDays: finished.length,
+    goalDays: goalMl != null ? logged.filter((d) => d.ml >= goalMl).length : null,
+  };
 }
