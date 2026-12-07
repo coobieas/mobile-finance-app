@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
 import ProfileScreen from '@/app/profile';
+import { formatDayMonth } from '@/lib/format';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { getProfile, saveProfile, type ProfileInput } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -92,6 +93,47 @@ describe('ProfileScreen', () => {
     });
     expect((await listWeights(db, TEST_USER)).map((w) => w.weightKg)).toEqual([76, 80]);
     await waitFor(() => expect(screen.getByTestId('profile-kcal')).toHaveTextContent('2700 ккал'));
+  });
+
+  it('logs a forgotten weighing for an earlier day and leaves the norm to the latest one', async () => {
+    await saveProfile(db, base);
+    await setWeightForDay(db, TEST_USER, 80, today);
+    await renderWithApp(<ProfileScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Записать за другой день'));
+    expect(screen.getByTestId('weight-day')).toHaveTextContent(/^Вчера/);
+    const next = screen.getByRole('button', { name: 'Следующий день' });
+    await fireEvent.press(next);
+    expect(screen.getByTestId('weight-day')).toHaveTextContent(/^Сегодня/);
+    // No weighing in the future.
+    expect(screen.getByRole('button', { name: 'Следующий день' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Предыдущий день' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Предыдущий день' }));
+
+    await fireEvent.changeText(screen.getByLabelText('Вес в этот день, кг'), '79,4');
+    await fireEvent.press(screen.getByText('Записать'));
+    const day = formatDayMonth(addDays(today, -2), today, 'ru');
+    expect(
+      await screen.findByText(`Вес за ${day} записан. Норма считается по последнему взвешиванию.`),
+    ).toBeTruthy();
+    expect(await listWeights(db, TEST_USER)).toEqual([
+      expect.objectContaining({ localDate: today, weightKg: 80 }),
+      expect.objectContaining({ localDate: addDays(today, -2), weightKg: 79.4 }),
+    ]);
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ targetKcal: base.targetKcal });
+  });
+
+  it('recalculates the norm when the earlier day is the latest weighing', async () => {
+    await saveProfile(db, base);
+    await renderWithApp(<ProfileScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Записать за другой день'));
+    await fireEvent.changeText(screen.getByLabelText('Вес в этот день, кг'), '76');
+    await fireEvent.press(screen.getByText('Записать'));
+    expect(await screen.findByText('Вес записан, норма пересчитана: 2700 ккал.')).toBeTruthy();
+    expect(await listWeights(db, TEST_USER)).toEqual([
+      expect.objectContaining({ localDate: addDays(today, -1), weightKg: 76 }),
+    ]);
   });
 
   it('keeps a hand-set norm when the weight changes', async () => {

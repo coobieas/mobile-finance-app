@@ -559,9 +559,19 @@ export function useLogWeight() {
   const userId = useUserId();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (weightKg: number): Promise<{ newKcal: number | null }> => {
+    mutationFn: async ({
+      weightKg,
+      date,
+    }: {
+      weightKg: number;
+      /** The day of the weighing; today unless the person logs a forgotten one. */
+      date?: LocalDate;
+    }): Promise<{ newKcal: number | null }> => {
       const today = toLocalDate();
-      await setWeightForDay(db, userId, weightKg, today);
+      await setWeightForDay(db, userId, weightKg, date ?? today);
+      // The norm follows the latest weighing only: an older day filled in later leaves it.
+      const latest = await latestWeight(db, userId);
+      if (latest && latest.localDate !== (date ?? today)) return { newKcal: null };
       const profile = await getProfile(db, userId);
       const targets = profile ? targetsForWeight(profile, weightKg, today) : null;
       if (!profile || !targets) return { newKcal: null };
