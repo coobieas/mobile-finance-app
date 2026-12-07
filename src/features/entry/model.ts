@@ -11,7 +11,7 @@ import {
 import { extraToInput, parseExtra } from '@/features/nutrients/format';
 import { numToInput, parseNumber } from '@/lib/format';
 import { nowIso } from '@/lib/id';
-import { fromLocalDate, type LocalDate } from '@/lib/local-date';
+import { daysBetween, fromLocalDate, type LocalDate } from '@/lib/local-date';
 
 /** Numbers can be typed per portion or per 100 g (as printed on most labels). */
 export type Basis = 'portion' | 'per100';
@@ -193,4 +193,17 @@ export function macroMismatch(draft: EntryDraft): number | null {
 /** Entries for today get the current time; entries for another day get its midday. */
 export function eatenAtFor(date: LocalDate, today: LocalDate, now: Date = new Date()): string {
   return nowIso(date === today ? now : fromLocalDate(date));
+}
+
+/**
+ * Day and moment of an entry moved to another day. The moment moves by whole days, so the
+ * entry keeps its time of day and its place among the meals of the new day.
+ */
+export function movedToDay(
+  entry: { localDate: LocalDate; eatenAt: string },
+  toDate: LocalDate,
+): { localDate: LocalDate; eatenAt: string } {
+  const eaten = new Date(entry.eatenAt);
+  eaten.setDate(eaten.getDate() + daysBetween(entry.localDate, toDate));
+  return { localDate: toDate, eatenAt: nowIso(eaten) };
 }
