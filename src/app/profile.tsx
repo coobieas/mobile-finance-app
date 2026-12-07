@@ -19,6 +19,7 @@ import {
   weightGoalProgress,
   withChanges,
 } from '@/features/profile/model';
+import { NormBreakdownText } from '@/features/profile/NormBreakdownText';
 import { ThemeChoice } from '@/features/appearance/ThemeChoice';
 import { DayStepper } from '@/features/entry/DayStepper';
 import { profileBmi } from '@/features/profile/bmi';
@@ -128,6 +129,7 @@ function ProfileView({
             carbs: profile.carbsG,
           })}
         </AppText>
+        <NormBreakdownText profile={profile} weightKg={latest?.weightKg ?? null} today={today} />
         <Button
           variant="ghost"
           title={t('profile.editData')}

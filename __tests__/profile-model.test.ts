@@ -6,6 +6,7 @@ import {
   weightGoalProgress,
   withChanges,
 } from '@/features/profile/model';
+import { normBreakdown } from '@/features/profile/norm';
 
 const profile = {
   sex: 'male',
@@ -101,5 +102,65 @@ describe('weightGoalProgress', () => {
     expect(weightGoalProgress({ goal: 'lose', targetWeightKg: null }, 70)).toBeNull();
     expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, null)).toBeNull();
     expect(weightGoalProgress({ goal: 'maintain', targetWeightKg: 65 }, 70)).toBeNull();
+  });
+});
+
+describe('normBreakdown', () => {
+  const profile = {
+    id: 'p',
+    userId: 'u',
+    sex: 'male',
+    birthDate: '1996-12-07',
+    heightCm: 180,
+    activityLevel: 'moderate',
+    goal: 'maintain',
+    targetKcal: 2760,
+    proteinG: 128,
+    fatG: 86,
+    carbsG: 369,
+    macrosCustom: false,
+    targetWeightKg: null,
+    activityToTarget: false,
+    waterGoalMl: null,
+    waterGlassMl: 250,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    deletedAt: null,
+  } as Profile;
+
+  it('walks from basal metabolism to the saved norm', () => {
+    // 30 years, 180 cm, 80 kg: 10 × 80 + 6.25 × 180 − 5 × 30 + 5 = 1780; × 1.55 = 2759.
+    expect(normBreakdown(profile, 80, '2026-12-07')).toEqual({
+      bmr: 1780,
+      activityFactor: 1.55,
+      tdee: 2759,
+      goalFactor: 1,
+      kcal: 2760,
+      clamped: false,
+      proteinGPerKg: 1.6,
+      fatPercent: 28,
+    });
+  });
+
+  it('shows the safety minimum when the goal goes below it', () => {
+    const small = {
+      ...profile,
+      sex: 'female',
+      heightCm: 150,
+      activityLevel: 'sedentary',
+      goal: 'lose',
+      targetKcal: 1200,
+    } as Profile;
+    expect(normBreakdown(small, 45, '2026-12-07')).toMatchObject({
+      goalFactor: 0.825,
+      kcal: 1200,
+      clamped: true,
+    });
+  });
+
+  it('explains nothing for a norm set by hand, without a weight or once it no longer adds up', () => {
+    expect(normBreakdown({ ...profile, macrosCustom: true }, 80, '2026-12-07')).toBeNull();
+    expect(normBreakdown(profile, null, '2026-12-07')).toBeNull();
+    expect(normBreakdown(profile, 95, '2026-12-07')).toBeNull();
   });
 });
