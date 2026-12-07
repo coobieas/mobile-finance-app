@@ -16,7 +16,13 @@ import { addDays, toLocalDate } from '@/lib/local-date';
 import { getProfile, saveProfile, setWaterGlass, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import * as waterRepository from '@/repositories/water';
-import { addWater, listDailyWater, removeLastWater, waterForDay } from '@/repositories/water';
+import {
+  addWater,
+  lastWaterAt,
+  listDailyWater,
+  removeLastWater,
+  waterForDay,
+} from '@/repositories/water';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
@@ -137,6 +143,17 @@ describe('water repository', () => {
     expect(await listDailyWater(db, 'u', '2026-12-01', '2026-12-03')).toEqual([
       { localDate: '2026-12-02', ml: 500 },
     ]);
+  });
+
+  it('knows when the last glass of a day was logged', async () => {
+    expect(await lastWaterAt(db, 'u', '2026-12-03')).toBeNull();
+    await addWater(db, 'u', '2026-12-03', 250, at(1));
+    await addWater(db, 'u', '2026-12-03', 250, at(7));
+    await addWater(db, 'u', '2026-12-04', 250, at(9));
+    await addWater(db, 'other', '2026-12-03', 250, at(9));
+    expect(await lastWaterAt(db, 'u', '2026-12-03')).toBe(at(7).toISOString());
+    await removeLastWater(db, 'u', '2026-12-03', at(8));
+    expect(await lastWaterAt(db, 'u', '2026-12-03')).toBe(at(1).toISOString());
   });
 });
 

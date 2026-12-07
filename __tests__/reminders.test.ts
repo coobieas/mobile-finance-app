@@ -8,8 +8,13 @@ import {
   parseTime,
   planReminders,
   REMINDER_DAYS,
+  WATER_DAYS,
+  WATER_MAX_PER_DAY,
+  waterTimes,
+  waterTimesProblem,
   weighTimeInvalid,
   type ReminderSettings,
+  type WaterReminder,
   type WeighReminder,
 } from '@/features/reminders/model';
 
@@ -205,5 +210,123 @@ describe('weigh-in reminder', () => {
     ).toEqual(DEFAULT_REMINDERS.weigh);
     expect(weighTimeInvalid({ on: true, time: '25:00', day: '1' })).toBe(true);
     expect(weighTimeInvalid({ on: false, time: '25:00', day: '1' })).toBe(false);
+  });
+});
+
+describe('water reminders', () => {
+  const waterOn = (change: Partial<WaterReminder> = {}): ReminderSettings => ({
+    ...DEFAULT_REMINDERS,
+    water: { ...DEFAULT_REMINDERS.water, on: true, ...change },
+  });
+  const ids = (
+    settings: ReminderSettings,
+    now = morning,
+    water?: Parameters<typeof planReminders>[4],
+  ) => planReminders(settings, now, new Set(), false, water).map((r) => r.id);
+
+  it('is off at first, every 2 hours from 10:00 to 20:00 when turned on', () => {
+    expect(DEFAULT_REMINDERS.water).toEqual({
+      on: false,
+      from: '10:00',
+      to: '20:00',
+      every: '120',
+    });
+    expect(waterTimes(waterOn().water)).toEqual({
+      times: ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'],
+      capped: false,
+    });
+  });
+
+  it('plans today after now and tomorrow in full, and no further', () => {
+    const planned = planReminders(waterOn(), morning, new Set());
+    // 10:00 today is now, so it is left out.
+    expect(planned.map((r) => r.id)).toEqual([
+      'water-2026-12-03-1200',
+      'water-2026-12-03-1400',
+      'water-2026-12-03-1600',
+      'water-2026-12-03-1800',
+      'water-2026-12-03-2000',
+      'water-2026-12-04-1000',
+      'water-2026-12-04-1200',
+      'water-2026-12-04-1400',
+      'water-2026-12-04-1600',
+      'water-2026-12-04-1800',
+      'water-2026-12-04-2000',
+    ]);
+    expect(planned[0]).toEqual({
+      kind: 'water',
+      id: 'water-2026-12-03-1200',
+      localDate: '2026-12-03',
+      at: new Date(2026, 11, 3, 12, 0),
+    });
+    expect(WATER_DAYS).toBe(2);
+  });
+
+  it('counts today from the last glass', () => {
+    const lastAt = new Date(2026, 11, 3, 9, 40);
+    expect(ids(waterOn(), morning, { lastAt, goalReached: false }).slice(0, 3)).toEqual([
+      'water-2026-12-03-1140',
+      'water-2026-12-03-1340',
+      'water-2026-12-03-1540',
+    ]);
+    // A glass logged before the first time does not move it earlier.
+    const early = { lastAt: new Date(2026, 11, 3, 6, 0), goalReached: false };
+    expect(ids(waterOn(), new Date(2026, 11, 3, 7, 0), early)[0]).toBe('water-2026-12-03-1000');
+    // Tomorrow keeps its usual times.
+    expect(ids(waterOn(), morning, { lastAt, goalReached: false })).toContain(
+      'water-2026-12-04-1000',
+    );
+  });
+
+  it('stops for today once the goal is reached', () => {
+    const planned = ids(waterOn(), morning, { lastAt: null, goalReached: true });
+    expect(planned.every((id) => id.startsWith('water-2026-12-04'))).toBe(true);
+    expect(planned).toHaveLength(6);
+  });
+
+  it('keeps to the daily limit, so all reminders fit into what iOS keeps', () => {
+    const often = waterOn({ from: '06:00', to: '23:00', every: '60' });
+    expect(waterTimes(often.water).times).toHaveLength(WATER_MAX_PER_DAY);
+    expect(waterTimes(often.water).capped).toBe(true);
+    const all: ReminderSettings = {
+      ...often,
+      enabled: true,
+      meals: Object.fromEntries(
+        Object.entries(DEFAULT_REMINDERS.meals).map(([meal, r]) => [meal, { ...r, on: true }]),
+      ) as ReminderSettings['meals'],
+      weigh: { on: true, time: '07:00', day: 'daily' },
+    };
+    // One minute after midnight nothing of today has passed yet; plus the fasting timer.
+    const planned = planReminders(all, new Date(2026, 11, 3, 0, 1), new Set());
+    expect(planned.length + 1).toBeLessThanOrEqual(64);
+    // Exactly 12 a day is not cut.
+    expect(waterTimes({ ...often.water, from: '08:00', to: '19:00' }).capped).toBe(false);
+  });
+
+  it('checks the times and their order', () => {
+    expect(waterTimesProblem(waterOn().water)).toBeNull();
+    expect(waterTimesProblem(waterOn({ from: '25' }).water)).toBe('from');
+    expect(waterTimesProblem(waterOn({ to: '' }).water)).toBe('to');
+    expect(waterTimesProblem(waterOn({ from: '20:00', to: '10:00' }).water)).toBe('order');
+    expect(waterTimesProblem({ ...DEFAULT_REMINDERS.water, from: 'x' })).toBeNull();
+    expect(ids(waterOn({ from: '20:00', to: '10:00' }))).toEqual([]);
+  });
+
+  it('is read, written as HH:MM, and falls back to the defaults', () => {
+    const saved = waterOn({ from: '9', to: '21:30', every: '90' });
+    expect(normalizeReminders(saved).water).toEqual({
+      on: true,
+      from: '09:00',
+      to: '21:30',
+      every: '90',
+    });
+    expect(parseReminderSettings(JSON.stringify(saved)).water).toEqual(saved.water);
+    // Settings saved before water reminders existed, or with an interval it does not know.
+    expect(parseReminderSettings(JSON.stringify({ enabled: true })).water).toEqual(
+      DEFAULT_REMINDERS.water,
+    );
+    expect(
+      parseReminderSettings(JSON.stringify({ water: { ...saved.water, every: '45' } })).water,
+    ).toEqual(DEFAULT_REMINDERS.water);
   });
 });

@@ -47,6 +47,7 @@ import {
 import { getMeta, setMeta } from '@/repositories/meta';
 import {
   addWater,
+  lastWaterAt,
   listDailyWater,
   removeLastWater,
   waterForDay,
@@ -757,6 +758,16 @@ export function useWater(date: LocalDate) {
   return useQuery({
     queryKey: queryKeys.water(userId, date),
     queryFn: () => waterForDay(db, userId, date),
+  });
+}
+
+/** When the day's last glass was logged (ISO UTC), or null. */
+export function useLastWater(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...queryKeys.water(userId, date), 'last'],
+    queryFn: () => lastWaterAt(db, userId, date),
   });
 }
 

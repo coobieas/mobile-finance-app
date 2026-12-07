@@ -77,3 +77,24 @@ export async function waterForDay(db: Db, userId: string, localDate: LocalDate):
   const [day] = await listDailyWater(db, userId, localDate, localDate);
   return day?.ml ?? 0;
 }
+
+/** When the last glass of the day was logged (ISO UTC), or null when there is none. */
+export async function lastWaterAt(
+  db: Db,
+  userId: string,
+  localDate: LocalDate,
+): Promise<string | null> {
+  const last = await db
+    .select({ createdAt: waterLogs.createdAt })
+    .from(waterLogs)
+    .where(
+      and(
+        eq(waterLogs.userId, userId),
+        eq(waterLogs.localDate, localDate),
+        isNull(waterLogs.deletedAt),
+      ),
+    )
+    .orderBy(desc(waterLogs.createdAt))
+    .get();
+  return last?.createdAt ?? null;
+}
