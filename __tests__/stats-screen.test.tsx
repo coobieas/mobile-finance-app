@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import StatsScreen from '@/app/stats';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
-import { saveProfile, setActivityToTarget } from '@/repositories/profile';
+import { saveProfile, setActivityToTarget, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
+import { addWater } from '@/repositories/water';
 import { setWeightForDay } from '@/repositories/weight';
 import { useSession } from '@/stores/session';
 
@@ -149,6 +150,47 @@ describe('StatsScreen', () => {
     expect(
       await screen.findByText('Сожжённые на тренировках калории здесь к норме не прибавляются.'),
     ).toBeTruthy();
+  });
+
+  it('shows the average water of finished days and the days that reached the goal', async () => {
+    const today = toLocalDate();
+    await setWaterGoal(db, TEST_USER, 1600);
+    await addWater(db, TEST_USER, addDays(today, -1), 1000);
+    await addWater(db, TEST_USER, addDays(today, -1), 750);
+    await addWater(db, TEST_USER, addDays(today, -2), 1250);
+    await addWater(db, TEST_USER, today, 1600);
+    await addWater(db, TEST_USER, addDays(today, -9), 3000); // before the 7 days
+    await renderWithApp(<StatsScreen />, db);
+
+    // (1750 + 1250) / 2 finished days; today counts only for the goal.
+    expect(await screen.findByLabelText('Вода в среднем за день: 1,5 л')).toBeTruthy();
+    expect(screen.getByText('Дней с выполненной целью (1,6 л): 2 из 7')).toBeTruthy();
+    expect(screen.getByText(/Учтены полные дни с водой: 2\./)).toBeTruthy();
+    expect(screen.getByText('Дней с водой: 3 из 7')).toBeTruthy();
+    expect(screen.queryByText('Поставить цель по воде')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));
+    expect(await screen.findByLabelText('Вода в среднем за день: 2 л')).toBeTruthy();
+    expect(screen.getByText('Дней с выполненной целью (1,6 л): 3 из 30')).toBeTruthy();
+  });
+
+  it('waits for a finished day before averaging water, and offers a goal', async () => {
+    await addWater(db, TEST_USER, toLocalDate(), 500);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(
+      await screen.findByText('Среднее появится, когда закончится первый день с водой.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Дней с водой: 1 из 7')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Поставить цель по воде'));
+    expect(router.push).toHaveBeenCalledWith('/water-goal');
+  });
+
+  it('shows nothing about water to people who do not log it', async () => {
+    await entry(addDays(toLocalDate(), -1), 1800);
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    expect(screen.queryByTestId('water-stats')).toBeNull();
   });
 
   it('switches to 30 days', async () => {

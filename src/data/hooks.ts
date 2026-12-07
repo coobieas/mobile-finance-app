@@ -704,6 +704,16 @@ export function useSaveReminderSettings() {
   });
 }
 
+/** Water per day from `from` to `to`, days without water left out. */
+export function useWaterBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...queryKeys.waterAll(userId), 'between', from, to],
+    queryFn: () => listDailyWater(db, userId, from, to),
+  });
+}
+
 /** Water of the day, ml. */
 export function useWater(date: LocalDate) {
   const db = useDb();
