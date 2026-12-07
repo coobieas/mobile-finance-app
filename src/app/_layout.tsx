@@ -106,6 +106,7 @@ export default function RootLayout() {
                   }}
                 />
                 <Stack.Screen name="diary-search" options={{ title: t('diarySearch.title') }} />
+                <Stack.Screen name="calendar" options={{ title: t('calendar.title') }} />
                 <Stack.Screen name="backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="reminders" options={{ title: t('reminders.title') }} />
                 <Stack.Screen name="measurements" options={{ title: t('measurements.title') }} />

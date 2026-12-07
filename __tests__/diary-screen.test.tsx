@@ -134,8 +134,11 @@ describe('DiaryScreen', () => {
     expect(screen.getByText('Вчера')).toBeTruthy();
     expect(screen.queryByText('Сегодняшний завтрак')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('Перейти к сегодняшнему дню'));
-    expect(await screen.findByText('Сегодняшний завтрак')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Вчера, .*\. Открыть календарь$/));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/calendar',
+      params: { date: addDays(today, -1) },
+    });
   });
 
   it('opens search for a meal and the edit screen for an entry', async () => {
