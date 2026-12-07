@@ -5,11 +5,17 @@ import { newId, nowIso } from '@/lib/id';
 
 import type { Db } from './types';
 
-/** A profile to save; a missing target weight or activity setting keeps the stored one. */
+/** A profile to save; a missing target weight, activity or water setting keeps the stored one. */
 export type ProfileInput = Omit<
   Profile,
-  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'targetWeightKg' | 'activityToTarget'
-> & { targetWeightKg?: number | null; activityToTarget?: boolean };
+  | 'id'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'deletedAt'
+  | 'targetWeightKg'
+  | 'activityToTarget'
+  | 'waterGoalMl'
+> & { targetWeightKg?: number | null; activityToTarget?: boolean; waterGoalMl?: number | null };
 
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const row = await db
@@ -51,5 +57,18 @@ export async function setActivityToTarget(
   await db
     .update(profiles)
     .set({ activityToTarget: on, updatedAt: nowIso(now) })
+    .where(eq(profiles.userId, userId));
+}
+
+/** Sets the daily water goal in ml, or removes it with null. */
+export async function setWaterGoal(
+  db: Db,
+  userId: string,
+  ml: number | null,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(profiles)
+    .set({ waterGoalMl: ml, updatedAt: nowIso(now) })
     .where(eq(profiles.userId, userId));
 }

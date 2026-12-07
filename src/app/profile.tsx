@@ -219,6 +219,11 @@ function ProfileView({
 
       <Button
         variant="secondary"
+        title={t('profile.water')}
+        onPress={() => router.push('/water-goal')}
+      />
+      <Button
+        variant="secondary"
         title={t('profile.measurements')}
         onPress={() => router.push('/measurements')}
       />

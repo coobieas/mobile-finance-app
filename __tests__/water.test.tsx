@@ -1,9 +1,18 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import DiaryScreen from '@/app/index';
-import { GLASS_ML, waterAmount } from '@/features/water/model';
+import ProfileScreen from '@/app/profile';
+import WaterGoalScreen from '@/app/water-goal';
+import {
+  EFSA_DRINKS_ML,
+  GLASS_ML,
+  parseWaterGoal,
+  waterAmount,
+  waterGoalToInput,
+} from '@/features/water/model';
 import { addDays, toLocalDate } from '@/lib/local-date';
-import { saveProfile } from '@/repositories/profile';
+import { getProfile, saveProfile, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import * as waterRepository from '@/repositories/water';
 import { addWater, listDailyWater, removeLastWater, waterForDay } from '@/repositories/water';
@@ -20,6 +29,7 @@ const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 9, minute));
 
 beforeEach(async () => {
   db = await createTestDb();
+  jest.clearAllMocks();
   resetRouterMock();
 });
 
@@ -30,6 +40,27 @@ describe('waterAmount', () => {
     expect(waterAmount(1000)).toEqual({ unit: 'l', value: '1' });
     expect(waterAmount(1250)).toEqual({ unit: 'l', value: '1,25' });
     expect(waterAmount(GLASS_ML * 7)).toEqual({ unit: 'l', value: '1,75' });
+  });
+});
+
+describe('water goal', () => {
+  it('reads litres or millilitres, rounds to 50 ml and keeps to sane bounds', () => {
+    expect(parseWaterGoal('1,6')).toBe(1600);
+    expect(parseWaterGoal('2')).toBe(2000);
+    expect(parseWaterGoal('2,27')).toBe(2250);
+    expect(parseWaterGoal('1800')).toBe(1800);
+    expect(parseWaterGoal('0,4')).toBeNull();
+    expect(parseWaterGoal('9')).toBeNull(); // 9 l
+    expect(parseWaterGoal('7000')).toBeNull();
+    expect(parseWaterGoal('')).toBeNull();
+    expect(parseWaterGoal('много')).toBeNull();
+    expect(waterGoalToInput(1600)).toBe('1,6');
+    expect(waterGoalToInput(2250)).toBe('2,25');
+  });
+
+  it('suggests what EFSA counts as adequate from drinks', () => {
+    // 2.0 l (women) and 2.5 l (men) of total water, about a fifth of it from food.
+    expect(EFSA_DRINKS_ML).toEqual({ female: 1600, male: 2000 });
   });
 });
 
@@ -122,5 +153,78 @@ describe('water on the diary', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Предыдущий день' }));
     expect(await screen.findByLabelText('Вода: 1,5 л')).toBeTruthy();
+  });
+
+  it('shows the goal, how much of it is done, and opens it on tap', async () => {
+    await setWaterGoal(db, TEST_USER, 2000);
+    await addWater(db, TEST_USER, toLocalDate(), 750);
+    await renderWithApp(<DiaryScreen />, db);
+
+    const water = await screen.findByRole('button', { name: 'Вода: 750 мл из 2 л' });
+    expect(screen.getByText('750 мл из 2 л')).toBeTruthy();
+    await fireEvent.press(water);
+    expect(router.push).toHaveBeenCalledWith('/water-goal');
+  });
+});
+
+describe('water goal screen', () => {
+  const profile = (sex: 'male' | 'female') =>
+    saveProfile(db, {
+      userId: TEST_USER,
+      sex,
+      birthDate: '1990-01-01',
+      heightCm: 168,
+      activityLevel: 'light',
+      goal: 'maintain',
+      targetKcal: 1900,
+      proteinG: 100,
+      fatG: 60,
+      carbsG: 230,
+      macrosCustom: false,
+    });
+
+  it('fills in the EFSA reference and saves it', async () => {
+    await profile('female');
+    await renderWithApp(<WaterGoalScreen />, db);
+
+    await fireEvent.press(await screen.findByText('По ориентиру EFSA: 1,6 л'));
+    expect(screen.getByLabelText('Цель, л')).toHaveProp('value', '1,6');
+    await fireEvent.press(screen.getByText('Сохранить цель'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGoalMl: 1600 });
+  });
+
+  it('turns down a goal out of bounds, then saves a typed one', async () => {
+    await profile('male');
+    await renderWithApp(<WaterGoalScreen />, db);
+    expect(await screen.findByText('По ориентиру EFSA: 2 л')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Цель, л'), '12');
+    await fireEvent.press(screen.getByText('Сохранить цель'));
+    expect(await screen.findByText('Укажите от 0,5 до 6 л.')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText('Цель, л'), '2,5');
+    expect(screen.queryByText('Укажите от 0,5 до 6 л.')).toBeNull();
+    await fireEvent.press(screen.getByText('Сохранить цель'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGoalMl: 2500 });
+  });
+
+  it('removes a goal', async () => {
+    await profile('female');
+    await setWaterGoal(db, TEST_USER, 1800);
+    await renderWithApp(<WaterGoalScreen />, db);
+    expect(await screen.findByLabelText('Цель, л')).toHaveProp('value', '1,8');
+    await fireEvent.press(screen.getByText('Убрать цель'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getProfile(db, TEST_USER)).toMatchObject({ waterGoalMl: null });
+  });
+
+  it('is linked from the profile', async () => {
+    await profile('female');
+    await renderWithApp(<ProfileScreen />, db);
+    await fireEvent.press(await screen.findByText('Вода в день'));
+    expect(router.push).toHaveBeenCalledWith('/water-goal');
   });
 });
