@@ -48,6 +48,8 @@ export const profiles = sqliteTable('profiles', {
    * because the activity level of the norm already counts the usual workouts.
    */
   activityToTarget: integer('activity_to_target', { mode: 'boolean' }).notNull().default(false),
+  /** Daily water goal, ml; null when the person has not set one. */
+  waterGoalMl: integer('water_goal_ml'),
 });
 
 export const weightLogs = sqliteTable(

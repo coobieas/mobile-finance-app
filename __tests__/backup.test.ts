@@ -412,6 +412,18 @@ describe('parseBackup', () => {
     expect(parsed.backup.data.foods).toEqual([]);
   });
 
+  it('carries the water goal, and reads copies made before it existed', async () => {
+    await saveProfile(oldPhone, { ...profile(OLD_PHONE, 1600), waterGoalMl: 1800 }, at(1));
+    const file = await exportBackup(oldPhone, OLD_PHONE, at(30));
+    restoreBackup(newPhone, NEW_PHONE, file);
+    expect(await getProfile(newPhone, NEW_PHONE)).toMatchObject({ waterGoalMl: 1800 });
+
+    const older = JSON.parse(JSON.stringify(file));
+    delete older.data.profiles[0].waterGoalMl;
+    const parsedOlder = parseBackup(JSON.stringify(older));
+    expect(parsedOlder.ok && parsedOlder.backup.data.profiles[0]?.waterGoalMl).toBeNull();
+  });
+
   it('carries the target weight, and reads copies made before it existed', async () => {
     await saveProfile(oldPhone, { ...profile(OLD_PHONE, 1600), targetWeightKg: 58 }, at(1));
     const file = await exportBackup(oldPhone, OLD_PHONE, at(30));

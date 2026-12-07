@@ -92,7 +92,7 @@ function Diary({ profile }: { profile: Profile }) {
         activities={activities.data ?? []}
         addedToTarget={profile.activityToTarget}
       />
-      <WaterCard date={date} />
+      <WaterCard date={date} goalMl={profile.waterGoalMl} />
       <NoteCard date={date} />
     </ScrollView>
   );
@@ -193,42 +193,66 @@ function NoteCard({ date }: { date: LocalDate }) {
 }
 
 /** Water of the day in glasses: one tap adds a glass, the minus takes the last one back. */
-function WaterCard({ date }: { date: LocalDate }) {
+/**
+ * Water drunk on the day, with a glass added or taken back by tapping. Tapping the amount opens
+ * the daily goal; with a goal set the card shows how much of it is done.
+ */
+function WaterCard({ date, goalMl }: { date: LocalDate; goalMl: number | null }) {
   const { t } = useTranslation();
+  const c = useColors();
   const water = useWater(date);
   const add = useAddWater();
   const remove = useRemoveLastWater();
   const ml = water.data ?? 0;
-  const amount = waterAmount(ml);
+  const liters = (value: number) => {
+    const amount = waterAmount(value);
+    return t(`water.${amount.unit}`, { value: amount.value });
+  };
   // No amount until it is known: a "0" would be wrong for a moment.
-  const text = water.isSuccess ? t(`water.${amount.unit}`, { value: amount.value }) : null;
+  const text = water.isSuccess ? liters(ml) : null;
+  const goal = goalMl != null ? liters(goalMl) : null;
 
   return (
-    <Card style={styles.water}>
-      <View
-        accessible
-        accessibilityLabel={text ? t('water.label', { amount: text }) : t('water.title')}
-        style={styles.flex}
-      >
-        <AppText variant="caption">{t('water.title')}</AppText>
-        <AppText variant="heading">{text ?? '…'}</AppText>
+    <Card style={styles.waterCard}>
+      <View style={styles.water}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            text
+              ? goal
+                ? t('water.labelGoal', { amount: text, goal })
+                : t('water.label', { amount: text })
+              : t('water.title')
+          }
+          accessibilityHint={t('water.openGoal')}
+          onPress={() => router.push('/water-goal')}
+          style={({ pressed }) => [styles.flex, pressed && { opacity: 0.6 }]}
+        >
+          <AppText variant="caption">{t('water.title')}</AppText>
+          <AppText variant="heading">
+            {text ? (goal ? t('water.ofGoal', { amount: text, goal }) : text) : '…'}
+          </AppText>
+        </Pressable>
+        <Button
+          variant="secondary"
+          title="−"
+          accessibilityLabel={t('water.remove')}
+          disabled={!water.isSuccess || ml === 0}
+          loading={remove.isPending}
+          onPress={() => remove.mutate(date)}
+          style={styles.waterButton}
+        />
+        <Button
+          variant="secondary"
+          title={t('water.add', { ml: GLASS_ML })}
+          accessibilityLabel={t('water.addLabel', { ml: GLASS_ML })}
+          loading={add.isPending}
+          onPress={() => add.mutate({ date, ml: GLASS_ML })}
+        />
       </View>
-      <Button
-        variant="secondary"
-        title="−"
-        accessibilityLabel={t('water.remove')}
-        disabled={!water.isSuccess || ml === 0}
-        loading={remove.isPending}
-        onPress={() => remove.mutate(date)}
-        style={styles.waterButton}
-      />
-      <Button
-        variant="secondary"
-        title={t('water.add', { ml: GLASS_ML })}
-        accessibilityLabel={t('water.addLabel', { ml: GLASS_ML })}
-        loading={add.isPending}
-        onPress={() => add.mutate({ date, ml: GLASS_ML })}
-      />
+      {goalMl != null && water.isSuccess ? (
+        <ProgressBar value={ml} max={goalMl} color={c.primary} height={6} />
+      ) : null}
     </Card>
   );
 }
@@ -462,6 +486,7 @@ function MealSection({
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, paddingBottom: 32 },
   flex: { flex: 1 },
+  waterCard: { gap: 10 },
   water: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   waterButton: { minWidth: 48 },
   note: { gap: 4 },

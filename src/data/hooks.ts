@@ -87,6 +87,7 @@ import {
   getProfile,
   saveProfile,
   setActivityToTarget,
+  setWaterGoal,
   type ProfileInput,
 } from '@/repositories/profile';
 import {
@@ -784,6 +785,17 @@ export function useSetActivityToTarget() {
 }
 
 /** Saved sets of foods, the most recently used first. */
+/** Sets or removes (null) the daily water goal, in ml. */
+export function useSetWaterGoal() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ml: number | null) => setWaterGoal(db, userId, ml),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.profile(userId) }),
+  });
+}
+
 export function useMealSets() {
   const db = useDb();
   const userId = useUserId();
