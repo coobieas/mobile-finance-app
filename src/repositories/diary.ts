@@ -19,7 +19,17 @@ export type NewDiaryEntry = Omit<
 export type DiaryEntryPatch = Partial<
   Pick<
     DiaryEntry,
-    'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | ExtraColumns | 'meal' | 'method'
+    | 'name'
+    | 'grams'
+    | 'kcal'
+    | 'protein'
+    | 'fat'
+    | 'carbs'
+    | ExtraColumns
+    | 'meal'
+    | 'method'
+    | 'localDate'
+    | 'eatenAt'
   >
 >;
 

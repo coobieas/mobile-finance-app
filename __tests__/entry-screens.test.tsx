@@ -185,6 +185,42 @@ describe('EditEntryScreen', () => {
     expect(useSession.getState().selectedDate).toBeNull();
   });
 
+  it('moves an entry to another day and shows that day', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    useSession.getState().setSelectedDate('2026-12-01');
+    await renderWithApp(<EditEntryScreen />, db);
+
+    expect(await screen.findByTestId('entry-day')).toHaveTextContent(/1 декабря/);
+    await fireEvent.press(screen.getByLabelText('Предыдущий день'));
+    await fireEvent.press(screen.getByLabelText('Предыдущий день'));
+    await fireEvent.press(screen.getByLabelText('Следующий день'));
+    expect(screen.getByTestId('entry-day')).toHaveTextContent(/30 ноября/);
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({
+      localDate: '2026-11-30',
+      eatenAt: '2026-11-30T09:00:00.000Z',
+      kcal: 230,
+    });
+    expect(useSession.getState().selectedDate).toBe('2026-11-30');
+  });
+
+  it('leaves the day alone when it was not changed', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+    await fireEvent.changeText(await screen.findByLabelText('Калории, ккал'), '240');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({
+      localDate: '2026-12-01',
+      eatenAt: '2026-12-01T09:00:00.000Z',
+      kcal: 240,
+    });
+  });
+
   it('says so when the entry is gone', async () => {
     params.mockReturnValue({ id: 'missing' });
     await renderWithApp(<EditEntryScreen />, db);
@@ -232,6 +268,23 @@ describe('EditEntryScreen for an entry made from a food', () => {
       protein: 12.6,
       meal: 'lunch',
       name: 'Гречка',
+    });
+  });
+
+  it('moves a portion to the next day with the new weight', async () => {
+    const { entry } = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Вес, г'), '200');
+    await fireEvent.press(screen.getByLabelText('Следующий день'));
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({
+      localDate: '2026-12-02',
+      eatenAt: '2026-12-02T09:00:00.000Z',
+      grams: 200,
+      kcal: 220,
     });
   });
 

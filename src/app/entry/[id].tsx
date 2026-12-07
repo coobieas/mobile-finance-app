@@ -11,8 +11,10 @@ import {
   useUpdateEntry,
 } from '@/data/hooks';
 import type { DiaryEntry } from '@/db/schema';
+import type { DiaryEntryPatch } from '@/repositories/diary';
 import { EntryForm } from '@/features/entry/EntryForm';
-import { draftFromEntry } from '@/features/entry/model';
+import { DayStepper } from '@/features/entry/DayStepper';
+import { draftFromEntry, movedToDay } from '@/features/entry/model';
 import type { FoodDetails } from '@/features/food/model';
 import { PortionForm } from '@/features/food/PortionForm';
 import { useToday } from '@/lib/use-today';
@@ -42,7 +44,22 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
   const today = useToday();
   const setDate = useSession((s) => s.setSelectedDate);
   const [manual, setManual] = useState(!details || entry.grams == null);
+  // The day the entry is saved to; arrows above the form move it to another day.
+  const [date, setDay] = useState(entry.localDate);
   const failed = update.isError || remove.isError || copy.isError;
+  const moved = date === entry.localDate ? {} : movedToDay(entry, date);
+  const save = (patch: DiaryEntryPatch) =>
+    update.mutate(
+      { id: entry.id, patch: { ...patch, ...moved } },
+      {
+        onSuccess: () => {
+          // Show the day the entry is now on, not the one it left.
+          setDate(date);
+          router.back();
+        },
+      },
+    );
+  const header = <DayStepper value={date} today={today} onChange={setDay} />;
 
   const confirmDelete = () =>
     Alert.alert(t('entry.deleteTitle'), t('entry.deleteMessage', { name: entry.name }), [
@@ -83,7 +100,6 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       loading={remove.isPending}
     />
   );
-  const done = { onSuccess: () => router.back() };
 
   if (!manual && details) {
     return (
@@ -94,7 +110,8 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
         submitLabel={t('common.save')}
         submitting={update.isPending}
         submitError={failed}
-        onSubmit={(v) => update.mutate({ id: entry.id, patch: v }, done)}
+        onSubmit={save}
+        header={header}
         footer={
           <>
             {againButton}
@@ -116,7 +133,8 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       submitLabel={t('common.save')}
       submitting={update.isPending}
       submitError={failed}
-      onSubmit={(patch) => update.mutate({ id: entry.id, patch }, done)}
+      onSubmit={save}
+      header={header}
       footer={
         <>
           {againButton}
