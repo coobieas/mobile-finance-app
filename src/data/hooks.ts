@@ -68,6 +68,7 @@ import {
   listEntriesBetween,
   listEntriesByDate,
   listRecentEntries,
+  searchEntries,
   updateEntry,
   type DiaryEntryPatch,
   type NewDiaryEntry,
@@ -139,6 +140,8 @@ export const queryKeys = {
     ['diary', userId, 'totals', from, to] as const,
   entriesBetween: (userId: string, from: LocalDate, to: LocalDate) =>
     ['diary', userId, 'between', from, to] as const,
+  /** Under the diary key, so any change to entries refreshes the results. */
+  diarySearch: (userId: string, query: string) => ['diary', userId, 'search', query] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   foodAll: ['food'] as const,
@@ -216,6 +219,17 @@ export function useDiary(date: LocalDate) {
   return useQuery({
     queryKey: queryKeys.diary(userId, date),
     queryFn: () => listEntriesByDate(db, userId, date),
+  });
+}
+
+/** Entries whose name matches the query, newest first; an empty query searches nothing. */
+export function useDiarySearch(query: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.diarySearch(userId, query),
+    queryFn: () => searchEntries(db, userId, query),
+    enabled: query.trim() !== '',
   });
 }
 
