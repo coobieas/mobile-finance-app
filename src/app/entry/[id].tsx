@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import {
   useCopyEntries,
@@ -14,12 +14,14 @@ import type { DiaryEntry } from '@/db/schema';
 import type { DiaryEntryPatch } from '@/repositories/diary';
 import { EntryForm } from '@/features/entry/EntryForm';
 import { DayStepper } from '@/features/entry/DayStepper';
-import { draftFromEntry, movedToDay } from '@/features/entry/model';
+import { draftFromEntry, entryTime, entryWhen } from '@/features/entry/model';
 import type { FoodDetails } from '@/features/food/model';
 import { PortionForm } from '@/features/food/PortionForm';
+import { maskTimeInput, parseTime } from '@/lib/time';
 import { useToday } from '@/lib/use-today';
 import { useSession } from '@/stores/session';
-import { Button, CenterMessage } from '@/ui/primitives';
+import { Field } from '@/ui/form';
+import { Button, Card, CenterMessage } from '@/ui/primitives';
 
 export default function EditEntryScreen() {
   const { t } = useTranslation();
@@ -45,13 +47,19 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
   const setDate = useSession((s) => s.setSelectedDate);
   const setDeleted = useSession((s) => s.setDeletedEntry);
   const [manual, setManual] = useState(!details || entry.grams == null);
-  // The day the entry is saved to; arrows above the form move it to another day.
+  // The day and time the entry is saved with; arrows above the form move it to another day.
   const [date, setDay] = useState(entry.localDate);
+  const [time, setTime] = useState(() => entryTime(entry.eatenAt));
+  const [timeInvalid, setTimeInvalid] = useState(false);
   const failed = update.isError || remove.isError || copy.isError;
-  const moved = date === entry.localDate ? {} : movedToDay(entry, date);
-  const save = (patch: DiaryEntryPatch) =>
+  const save = (patch: DiaryEntryPatch) => {
+    const parsed = parseTime(time);
+    if (!parsed) {
+      setTimeInvalid(true);
+      return;
+    }
     update.mutate(
-      { id: entry.id, patch: { ...patch, ...moved } },
+      { id: entry.id, patch: { ...patch, ...entryWhen(entry, date, parsed) } },
       {
         onSuccess: () => {
           // Show the day the entry is now on, not the one it left.
@@ -60,7 +68,24 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
         },
       },
     );
-  const header = <DayStepper value={date} today={today} onChange={setDay} />;
+  };
+  const header = (
+    <Card style={styles.when}>
+      <DayStepper bare value={date} today={today} onChange={setDay} />
+      <Field
+        label={t('entry.time')}
+        value={time}
+        onChangeText={(text) => {
+          setTime(maskTimeInput(text));
+          setTimeInvalid(false);
+        }}
+        keyboardType="number-pad"
+        maxLength={5}
+        error={timeInvalid ? t('entry.timeInvalid') : undefined}
+        hint={t('entry.timeHint')}
+      />
+    </Card>
+  );
 
   const confirmDelete = () =>
     Alert.alert(t('entry.deleteTitle'), t('entry.deleteMessage', { name: entry.name }), [
@@ -152,3 +177,7 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
     />
   );
 }
+
+const styles = StyleSheet.create({
+  when: { gap: 12 },
+});

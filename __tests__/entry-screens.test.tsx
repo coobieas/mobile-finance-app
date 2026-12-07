@@ -9,6 +9,7 @@ import { createFood, deleteFood } from '@/repositories/foods';
 import { diaryEntries } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/repositories/types';
+import { entryTime } from '@/features/entry/model';
 import { toLocalDate } from '@/lib/local-date';
 import { useSession } from '@/stores/session';
 
@@ -224,6 +225,29 @@ describe('EditEntryScreen', () => {
       localDate: '2026-12-01',
       eatenAt: '2026-12-01T09:00:00.000Z',
       kcal: 240,
+    });
+  });
+
+  it('changes the time the entry was eaten', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    const time = await screen.findByLabelText('Время');
+    expect(time.props.value).toBe(entryTime(entry.eatenAt));
+    await fireEvent.changeText(time, '25');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    expect(await screen.findByText('Время в виде 8:30 или 19:05.')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(time, '815');
+    expect(time.props.value).toBe('8:15');
+    await fireEvent.press(screen.getByLabelText('Предыдущий день'));
+    await fireEvent.press(screen.getByText('Сохранить'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await getEntry(db, entry.id)).toMatchObject({
+      localDate: '2026-11-30',
+      eatenAt: new Date(2026, 10, 30, 8, 15).toISOString(),
     });
   });
 
