@@ -332,6 +332,48 @@ describe('AddFoodScreen', () => {
     });
   });
 
+  it('counts portions with the buttons and keeps the weight in step', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat, [{ label: '1 шт.', grams: 60 }]);
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'breakfast', date: '2026-12-01' });
+    await renderWithApp(<AddFoodScreen />, db);
+
+    const count = await screen.findByLabelText('Количество порций «1 шт.»');
+    expect(count.props.value).toBe('1');
+    await fireEvent.press(screen.getByLabelText('Увеличить количество порций'));
+    await fireEvent.press(screen.getByLabelText('Увеличить количество порций'));
+    expect(screen.getByLabelText('Количество порций «1 шт.»').props.value).toBe('3');
+    expect(screen.getByLabelText('Вес, г').props.value).toBe('180');
+    expect(screen.getByTestId('portion-kcal')).toHaveTextContent('198 ккал');
+
+    await fireEvent.changeText(screen.getByLabelText('Количество порций «1 шт.»'), '0,5');
+    expect(screen.getByLabelText('Вес, г').props.value).toBe('30');
+    await fireEvent.changeText(screen.getByLabelText('Вес, г'), '150');
+    expect(screen.getByLabelText('Количество порций «1 шт.»').props.value).toBe('2,5');
+
+    await fireEvent.changeText(screen.getByLabelText('Количество порций «1 шт.»'), '0');
+    expect(screen.getByText('Введите число больше нуля и не больше 50.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Добавить в дневник' })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('Уменьшить количество порций'));
+    expect(screen.getByLabelText('Количество порций «1 шт.»').props.value).toBe('0,5');
+
+    // Grams by hand: the count goes away with the portion.
+    await fireEvent.press(screen.getByText('100 г'));
+    expect(screen.queryByLabelText('Количество порций «1 шт.»')).toBeNull();
+    await fireEvent.press(screen.getByText('1 шт. · 60 г'));
+    await fireEvent.press(screen.getByLabelText('Увеличить количество порций'));
+    await fireEvent.press(screen.getByText('Добавить в дневник'));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-12-01');
+    expect(saved).toMatchObject({ grams: 120, kcal: 132 });
+  });
+
+  it('shows how many portions the weight from last time was', async () => {
+    const food = await createFood(db, TEST_USER, buckwheat, [{ label: '1 шт.', grams: 60 }]);
+    params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch', grams: '240' });
+    await renderWithApp(<AddFoodScreen />, db);
+    expect((await screen.findByLabelText('Количество порций «1 шт.»')).props.value).toBe('4');
+  });
+
   it('starts from the weight eaten last time', async () => {
     const food = await createFood(db, TEST_USER, buckwheat, [{ label: '1 порция', grams: 150 }]);
     params.mockReturnValue({ ref: `food:${food.id}`, meal: 'lunch', grams: '250' });

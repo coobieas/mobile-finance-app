@@ -9,6 +9,12 @@ import {
 import type { ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
+  BACKUP_SAVED_META_KEY,
+  BACKUP_SNOOZED_META_KEY,
+  savedAtAfterRestore,
+  type BackupState,
+} from '@/features/backup/reminder';
+import {
   parseReminderSettings,
   REMINDERS_META_KEY,
   type ReminderSettings,
@@ -62,6 +68,7 @@ import {
   addEntry,
   copyEntries,
   deleteEntry,
+  firstEntryDate,
   restoreEntry,
   getEntry,
   listDailyTotals,
@@ -107,7 +114,7 @@ import {
   type RecipeInput,
 } from '@/repositories/recipes';
 import { targetsForWeight } from '@/features/profile/model';
-import { toLocalDate } from '@/lib/local-date';
+import { isLocalDate, toLocalDate } from '@/lib/local-date';
 import {
   deleteWeight,
   firstWeight,
@@ -144,6 +151,8 @@ export const queryKeys = {
   /** Under the diary key, so any change to entries refreshes the results. */
   diarySearch: (userId: string, query: string) => ['diary', userId, 'search', query] as const,
   lastMeal: (userId: string) => ['diary', userId, 'last-meal'] as const,
+  /** Under the diary key, as the first entry's day is part of it. */
+  backupState: (userId: string) => ['diary', userId, 'backup'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
   foodAll: ['food'] as const,
@@ -687,6 +696,45 @@ export function useExportBackup() {
   });
 }
 
+/** When a backup was last made and whether the diary is old enough to ask for one. */
+export function useBackupState() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.backupState(userId),
+    queryFn: async (): Promise<BackupState> => {
+      const snoozed = await getMeta(db, BACKUP_SNOOZED_META_KEY);
+      return {
+        savedAt: await getMeta(db, BACKUP_SAVED_META_KEY),
+        snoozedOn: snoozed && isLocalDate(snoozed) ? snoozed : null,
+        firstEntryDate: await firstEntryDate(db, userId),
+      };
+    },
+  });
+}
+
+/** Remembers on this device that a backup file was just made. */
+export function useMarkBackupSaved() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => setMeta(db, BACKUP_SAVED_META_KEY, new Date().toISOString()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.backupState(userId) }),
+  });
+}
+
+/** "Позже" on the backup reminder: hides it for a while. */
+export function useSnoozeBackupReminder() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => setMeta(db, BACKUP_SNOOZED_META_KEY, toLocalDate()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.backupState(userId) }),
+  });
+}
+
 /** Every stored day sorts after it, so it stands for "from the first day". */
 const FIRST_DAY: LocalDate = '0000-01-01';
 
@@ -734,7 +782,14 @@ export function useRestoreBackup() {
     mutationFn: async (text: string) => {
       const parsed = parseBackup(text);
       if (!parsed.ok) throw new BackupFileError(parsed.problem);
-      return restoreBackup(db, userId, parsed.backup);
+      const summary = await restoreBackup(db, userId, parsed.backup);
+      // The data now matches the file, so the reminder counts from the file's date.
+      const savedAt = savedAtAfterRestore(
+        await getMeta(db, BACKUP_SAVED_META_KEY),
+        parsed.backup.exportedAt,
+      );
+      if (savedAt) await setMeta(db, BACKUP_SAVED_META_KEY, savedAt);
+      return summary;
     },
     // Any screen may show restored data.
     onSuccess: () => queryClient.invalidateQueries(),

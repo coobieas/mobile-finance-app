@@ -3,7 +3,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { BackupFileError, useExportBackup, useRestoreBackup } from '@/data/hooks';
+import {
+  BackupFileError,
+  useExportBackup,
+  useMarkBackupSaved,
+  useRestoreBackup,
+} from '@/data/hooks';
+import { BackupStatusText } from '@/features/backup/BackupStatus';
 import { backupFileName, type BackupProblem, type RestoreSummary } from '@/features/backup/model';
 import { toLocalDate } from '@/lib/local-date';
 import { pickBackupText, shareBackupFile } from '@/services/backup/files';
@@ -21,6 +27,7 @@ export default function BackupScreen() {
   const c = useColors();
   const exportBackup = useExportBackup();
   const restore = useRestoreBackup();
+  const markSaved = useMarkBackupSaved();
   const [sharing, setSharing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -32,6 +39,8 @@ export default function BackupScreen() {
     try {
       const text = await exportBackup.mutateAsync();
       await shareBackupFile(text, backupFileName(toLocalDate()), t('backup.shareDialog'));
+      // The share sheet does not say where the file went, so this is when it was made.
+      markSaved.mutate();
     } catch {
       setProblem('save');
     } finally {
@@ -81,6 +90,7 @@ export default function BackupScreen() {
       <Card>
         <AppText variant="heading">{t('backup.saveTitle')}</AppText>
         <AppText variant="muted">{t('backup.saveHint')}</AppText>
+        <BackupStatusText />
         <Button
           title={t('backup.save')}
           onPress={save}

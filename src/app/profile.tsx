@@ -19,6 +19,7 @@ import {
   weightGoalProgress,
   withChanges,
 } from '@/features/profile/model';
+import { BackupStatusText } from '@/features/backup/BackupStatus';
 import { NormBreakdownText } from '@/features/profile/NormBreakdownText';
 import { ThemeChoice } from '@/features/appearance/ThemeChoice';
 import { DayStepper } from '@/features/entry/DayStepper';
@@ -298,6 +299,7 @@ function ProfileView({
         title={t('profile.backup')}
         onPress={() => router.push('/backup')}
       />
+      <BackupStatusText warn />
       <ThemeChoice />
       <Button variant="ghost" title={t('profile.about')} onPress={() => router.push('/about')} />
     </ScrollView>

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import CalendarScreen from '@/app/calendar';
@@ -95,6 +95,64 @@ describe('CalendarScreen', () => {
     await fireEvent.press(day);
     expect(useSession.getState().selectedDate).toBe(other);
     expect(router.back).toHaveBeenCalled();
+  });
+
+  it('sums up the month like the stats average', async () => {
+    const today = toLocalDate();
+    const month = monthOf(addDays(today, -60));
+    const { first } = monthRange(month);
+    const log = (localDate: string, kcal: number) =>
+      addEntry(db, {
+        userId: TEST_USER,
+        localDate,
+        eatenAt: `${localDate}T12:00:00.000Z`,
+        meal: 'lunch',
+        foodRef: null,
+        name: 'Обед',
+        grams: null,
+        kcal,
+        protein: 0,
+        fat: 0,
+        carbs: 0,
+        method: 'manual',
+      });
+    await log(first, 1800);
+    await log(addDays(first, 1), 1500);
+    await log(addDays(first, 1), 700);
+    jest.mocked(useLocalSearchParams).mockReturnValue({ date: first });
+    await renderWithApp(<CalendarScreen />, db);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('month-summary')).toHaveTextContent(
+        'Дней с записями за месяц: 2. В среднем за законченный день: 2000 ккал.',
+      ),
+    );
+    await fireEvent.press(screen.getByLabelText('Предыдущий месяц'));
+    await waitFor(() =>
+      expect(screen.getByTestId('month-summary')).toHaveTextContent('В этом месяце записей нет.'),
+    );
+  });
+
+  it('has no average for a month with only today, which is still going', async () => {
+    const today = toLocalDate();
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: today,
+      eatenAt: new Date().toISOString(),
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Обед',
+      grams: null,
+      kcal: 900,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      method: 'manual',
+    });
+    await renderWithApp(<CalendarScreen />, db);
+    await waitFor(() =>
+      expect(screen.getByTestId('month-summary')).toHaveTextContent('Дней с записями за месяц: 1.'),
+    );
   });
 
   it('starts at the month of the day open in the diary and goes back to today', async () => {
