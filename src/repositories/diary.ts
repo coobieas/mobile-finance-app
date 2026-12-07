@@ -4,7 +4,7 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { diaryEntries, foods, type DiaryEntry } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
-import { fromLocalDate, type LocalDate } from '@/lib/local-date';
+import { fromLocalDate, toLocalDate, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 
 import type { Db } from './types';
@@ -296,4 +296,37 @@ export async function searchEntries(
     .orderBy(...newestFirst)
     .all();
   return { entries, more: ids.length > limit };
+}
+
+/**
+ * When the latest meal from `since` to `until` was logged (ISO UTC), or null. Only entries
+ * logged on their own day count: those have the moment they were logged as `eatenAt`, while
+ * entries added to another day later get its midday, which is no meal time.
+ */
+export async function lastMealAt(
+  db: Db,
+  userId: string,
+  since: Date,
+  until: Date,
+): Promise<string | null> {
+  const rows = await db
+    .select({
+      eatenAt: diaryEntries.eatenAt,
+      localDate: diaryEntries.localDate,
+      createdAt: diaryEntries.createdAt,
+    })
+    .from(diaryEntries)
+    .where(
+      and(
+        eq(diaryEntries.userId, userId),
+        isNull(diaryEntries.deletedAt),
+        gte(diaryEntries.eatenAt, since.toISOString()),
+        lte(diaryEntries.eatenAt, until.toISOString()),
+      ),
+    )
+    .orderBy(desc(diaryEntries.eatenAt))
+    .all();
+  return (
+    rows.find((row) => toLocalDate(new Date(row.createdAt)) === row.localDate)?.eatenAt ?? null
+  );
 }

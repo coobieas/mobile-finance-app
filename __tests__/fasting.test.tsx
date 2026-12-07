@@ -20,6 +20,8 @@ import {
   listFinishedFasts,
   startFast,
 } from '@/repositories/fasting';
+import { addEntry, deleteEntry, lastMealAt } from '@/repositories/diary';
+import { toLocalDate } from '@/lib/local-date';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 
@@ -114,7 +116,79 @@ describe('fasting repository', () => {
   });
 });
 
+function meal(
+  eatenAt: Date,
+  { loggedAt = eatenAt, localDate = toLocalDate(eatenAt), userId = TEST_USER } = {},
+) {
+  return addEntry(
+    db,
+    {
+      userId,
+      localDate,
+      eatenAt: eatenAt.toISOString(),
+      meal: 'dinner',
+      foodRef: null,
+      name: 'Ужин',
+      grams: null,
+      kcal: 500,
+      protein: 20,
+      fat: 20,
+      carbs: 50,
+      method: 'manual',
+    },
+    loggedAt,
+  );
+}
+
+describe('last meal from the diary', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
+  const since = at(2, 22);
+  const until = at(3, 22);
+
+  it('takes the latest entry logged on its own day within the window', async () => {
+    // Added to yesterday this evening: its time is yesterday's midday, no meal time.
+    await meal(at(3, 12), { loggedAt: at(3, 21), localDate: '2026-12-02' });
+    expect(await lastMealAt(db, TEST_USER, since, until)).toBeNull();
+
+    await meal(at(3, 8, 30));
+    const dinner = await meal(at(3, 19, 40));
+    const deleted = await meal(at(3, 21));
+    await deleteEntry(db, deleted.id);
+    await meal(at(3, 21, 30), { userId: 'someone-else' });
+    await meal(at(3, 23)); // after the window
+    await meal(at(2, 20)); // before it
+
+    expect(await lastMealAt(db, TEST_USER, since, until)).toBe(dinner.eatenAt);
+  });
+});
+
 describe('FastingScreen', () => {
+  it('offers the time of the last meal in the diary as the start', async () => {
+    const eaten = hoursAgo(3);
+    await meal(eaten);
+    await renderWithApp(<FastingScreen />, db);
+    const clock = formatClock(eaten);
+    const offer = await screen.findByRole('button', {
+      name: `Подставить время последней записи в дневнике, ${clock}`,
+    });
+    expect(screen.getByText(`Из дневника: ${clock}`)).toBeTruthy();
+
+    await fireEvent.press(offer);
+    expect(screen.getByLabelText('Последний приём пищи, ЧЧ:ММ')).toHaveProp('value', clock);
+    expect(screen.queryByText(`Из дневника: ${clock}`)).toBeNull();
+    await fireEvent.press(screen.getByText('Начать'));
+    expect(await screen.findByTestId('fast-elapsed')).toHaveTextContent(/^[23] ч \d+ мин$/);
+    const started = (await getActiveFast(db, TEST_USER))!.startedAt;
+    expect(formatClock(new Date(started))).toBe(clock);
+  });
+
+  it('offers nothing without a meal in the last day', async () => {
+    await meal(hoursAgo(30));
+    await renderWithApp(<FastingScreen />, db);
+    expect(await screen.findByText('Завершённых голоданий пока нет.')).toBeTruthy();
+    expect(screen.queryByText(/^Из дневника:/)).toBeNull();
+  });
+
   it('starts a fast with the chosen plan from the time of the last meal', async () => {
     await renderWithApp(<FastingScreen />, db);
     expect(await screen.findByText('Завершённых голоданий пока нет.')).toBeTruthy();
