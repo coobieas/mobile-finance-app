@@ -91,7 +91,21 @@ export default function RootLayout() {
                 />
                 <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
                 <Stack.Screen name="profile" options={{ title: t('profile.title') }} />
-                <Stack.Screen name="stats" options={{ title: t('stats.title') }} />
+                <Stack.Screen
+                  name="stats"
+                  options={{
+                    title: t('stats.title'),
+                    headerRight: () => (
+                      <Button
+                        variant="ghost"
+                        title={t('diarySearch.open')}
+                        accessibilityLabel={t('diarySearch.openLabel')}
+                        onPress={() => router.push('/diary-search')}
+                      />
+                    ),
+                  }}
+                />
+                <Stack.Screen name="diary-search" options={{ title: t('diarySearch.title') }} />
                 <Stack.Screen name="backup" options={{ title: t('backup.title') }} />
                 <Stack.Screen name="reminders" options={{ title: t('reminders.title') }} />
                 <Stack.Screen name="measurements" options={{ title: t('measurements.title') }} />
