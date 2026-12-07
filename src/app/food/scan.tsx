@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -189,7 +190,8 @@ export default function BarcodeScanScreen() {
   );
 }
 
-type T = ReturnType<typeof useTranslation>['t'];
+/** i18next's own type: the one inferred from useTranslation gets too deep for tsc. */
+type T = TFunction;
 
 function problemText(t: T, { barcode, kind }: Problem): string {
   switch (kind) {

@@ -1,5 +1,17 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Share } from 'react-native';
+
+/**
+ * Opens the share sheet with plain text, for a messenger, notes or e-mail. `subject` becomes
+ * the e-mail subject; `dialogTitle` heads Android's chooser.
+ */
+export async function shareText(
+  message: string,
+  { subject, dialogTitle }: { subject: string; dialogTitle: string },
+): Promise<void> {
+  await Share.share({ message, title: subject }, { dialogTitle, subject });
+}
 
 /**
  * Writes text to a file in the cache and opens the share sheet, where the person chooses
