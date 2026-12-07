@@ -75,10 +75,15 @@ export function formatDayMonth(date: LocalDate, today: LocalDate, locale: string
 
 /** "3 дек., ср": a compact day label for lists of many days. */
 export function formatShortDay(date: LocalDate, locale: string): string {
-  const d = fromLocalDate(date);
-  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d);
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(d);
-  return `${day}, ${weekday}`;
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(fromLocalDate(date));
+  return `${formatShortDate(date, locale)}, ${weekday}`;
+}
+
+/** "3 дек.": day and short month, for narrow labels. */
+export function formatShortDate(date: LocalDate, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(
+    fromLocalDate(date),
+  );
 }
 
 /**

@@ -289,6 +289,48 @@ export function weekdayAverages(days: DayTotals[], today: LocalDate): WeekdayAve
   });
 }
 
+export interface WeekAverage {
+  /** First and last day of the calendar week that fall in the period. */
+  from: LocalDate;
+  to: LocalDate;
+  /** Average calories of the week's finished days with entries; null when it has none. */
+  kcal: number | null;
+  /** How many days the average covers. */
+  days: number;
+}
+
+/**
+ * Average calories of each calendar week (Monday to Sunday) in the period, newest first, over
+ * finished days with entries like the period average. Null below two weeks with such days,
+ * where there is no trend to see.
+ */
+export function weeklyAverages(days: DayTotals[], today: LocalDate): WeekAverage[] | null {
+  const weeks = new Map<
+    LocalDate,
+    { from: LocalDate; to: LocalDate; kcal: number; days: number }
+  >();
+  for (const d of days) {
+    const start = weekStart(d.localDate);
+    const week = weeks.get(start) ?? { from: d.localDate, to: d.localDate, kcal: 0, days: 0 };
+    if (d.localDate < week.from) week.from = d.localDate;
+    if (d.localDate > week.to) week.to = d.localDate;
+    if (d.entries > 0 && d.localDate !== today) {
+      week.kcal += d.kcal;
+      week.days += 1;
+    }
+    weeks.set(start, week);
+  }
+  const result = [...weeks.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([, w]) => ({
+      from: w.from,
+      to: w.to,
+      kcal: w.days > 0 ? w.kcal / w.days : null,
+      days: w.days,
+    }));
+  return result.filter((w) => w.kcal != null).length >= 2 ? result : null;
+}
+
 /** Monday of the week that holds `date`: weeks start on Monday, as in Russia. */
 export function weekStart(date: LocalDate): LocalDate {
   const weekday = fromLocalDate(date).getDay(); // 0 = Sunday
