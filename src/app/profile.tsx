@@ -21,6 +21,7 @@ import {
 } from '@/features/profile/model';
 import { ThemeChoice } from '@/features/appearance/ThemeChoice';
 import { DayStepper } from '@/features/entry/DayStepper';
+import { profileBmi } from '@/features/profile/bmi';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { WeightTrendText } from '@/features/profile/WeightTrendText';
 import { formatDay, formatDayMonth, formatNum, numToInput, parseNumber } from '@/lib/format';
@@ -70,6 +71,7 @@ function ProfileView({
     kg != null && validateBody({ ageYears: 30, heightCm: 170, weightKg: kg }).length === 0;
   const total = totalChange(latest, first);
   const goal = weightGoalProgress(profile, latest?.weightKg ?? null);
+  const bmi = profileBmi(profile, latest?.weightKg ?? null, today);
 
   const submit = () => {
     if (!valid) {
@@ -162,6 +164,17 @@ function ProfileView({
               <AppText variant="muted">
                 {t('profile.since', { change: formatChange(total) })}
               </AppText>
+            ) : null}
+            {bmi ? (
+              <>
+                <AppText variant="muted">
+                  {t('profile.bmi.value', {
+                    value: formatNum(bmi.value, 1),
+                    class: t(`profile.bmi.classes.${bmi.class}`),
+                  })}
+                </AppText>
+                <AppText variant="caption">{t('profile.bmi.hint')}</AppText>
+              </>
             ) : null}
             {goal ? <WeightGoalText goal={goal} /> : null}
             <WeightTrendText weights={weights} goal={goal} direction={profile.goal} today={today} />
