@@ -107,6 +107,68 @@ describe('FoodSearchScreen', () => {
     });
   });
 
+  it('adds a recent item at once with the "+" and stays for more', async () => {
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-02',
+      eatenAt: '2026-12-02T08:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Омлет',
+      grams: 150,
+      kcal: 230,
+      protein: 15,
+      fat: 17,
+      carbs: 2,
+      method: 'manual',
+    });
+    params.mockReturnValue({ meal: 'lunch', date: '2026-12-03' });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    await fireEvent.press(await screen.findByLabelText('Сразу добавить в обед: Омлет'));
+    expect(
+      await screen.findByText(
+        'Добавлено в обед: Омлет. Можно добавить ещё или вернуться в дневник.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Добавлено: Омлет')).toBeDisabled();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
+    // Another day keeps the entry's time of day.
+    expect(await listEntriesByDate(db, TEST_USER, '2026-12-03')).toMatchObject([
+      { meal: 'lunch', name: 'Омлет', grams: 150, kcal: 230, eatenAt: '2026-12-03T08:00:00.000Z' },
+    ]);
+  });
+
+  it('gives a recent item added to today the current time', async () => {
+    const today = toLocalDate();
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-02',
+      eatenAt: '2026-12-02T08:00:00.000Z',
+      meal: 'breakfast',
+      foodRef: null,
+      name: 'Кефир',
+      grams: 200,
+      kcal: 100,
+      protein: 6,
+      fat: 5,
+      carbs: 8,
+      method: 'manual',
+    });
+    params.mockReturnValue({ meal: 'snack', date: today });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    const before = Date.now();
+    await fireEvent.press(await screen.findByLabelText('Сразу добавить в перекус: Кефир'));
+    await waitFor(async () =>
+      expect(await listEntriesByDate(db, TEST_USER, today)).toHaveLength(1),
+    );
+    const [copy] = await listEntriesByDate(db, TEST_USER, today);
+    expect(copy).toMatchObject({ meal: 'snack', name: 'Кефир', kcal: 100 });
+    expect(Date.parse(copy!.eatenAt)).toBeGreaterThanOrEqual(before - 1000);
+  });
+
   it('repeats a manual recent entry through the manual form', async () => {
     const entry = await addEntry(db, {
       userId: TEST_USER,

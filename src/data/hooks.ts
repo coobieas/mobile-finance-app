@@ -656,6 +656,28 @@ export function useCopyEntries() {
   });
 }
 
+/**
+ * One more of a recent entry in the given meal and day, with the same numbers, straight from
+ * food search. Added to today it takes the current time, as it is being eaten now; another
+ * day keeps the entry's time of day.
+ */
+export function useQuickAdd() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entry, meal, date }: { entry: DiaryEntry; meal: Meal; date: LocalDate }) => {
+      const now = new Date();
+      const source =
+        date === toLocalDate(now)
+          ? { ...entry, localDate: date, eatenAt: now.toISOString() }
+          : entry;
+      return copyEntries(db, [source], date, meal, now);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
 /** The person's data as the text of a backup file. */
 export function useExportBackup() {
   const db = useDb();
