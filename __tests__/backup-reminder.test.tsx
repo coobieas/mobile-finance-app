@@ -12,13 +12,15 @@ import {
   BACKUP_SNOOZED_META_KEY,
   backupDue,
   parseSavedAt,
+  savedAtAfterRestore,
 } from '@/features/backup/reminder';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry, deleteEntry, firstEntryDate } from '@/repositories/diary';
 import { getMeta, setMeta } from '@/repositories/meta';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
-import { shareBackupFile } from '@/services/backup/files';
+import { exportBackup } from '@/repositories/backup';
+import { pickBackupText, shareBackupFile } from '@/services/backup/files';
 import { useSession } from '@/stores/session';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
@@ -33,6 +35,7 @@ jest.mock('@/services/backup/files', () => ({
 }));
 
 const share = shareBackupFile as jest.Mock;
+const pick = pickBackupText as jest.Mock;
 const REMINDER = /Дневник хранится только на этом телефоне/;
 let db: Db;
 
@@ -58,6 +61,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   resetRouterMock();
   share.mockReset().mockResolvedValue(undefined);
+  pick.mockReset().mockResolvedValue(null);
   useSession.setState({ selectedDate: null, deletedEntry: null });
   await saveProfile(db, {
     userId: TEST_USER,
@@ -116,6 +120,27 @@ describe('backupDue', () => {
     expect(
       backupDue({ savedAt: 'вчера', snoozedOn: null, firstEntryDate: '2026-12-01' }, today),
     ).toBe(true);
+  });
+});
+
+describe('savedAtAfterRestore', () => {
+  const now = new Date('2026-12-20T10:00:00.000Z');
+
+  it('takes the date of a restored file when it is later than the last backup here', () => {
+    expect(savedAtAfterRestore(null, '2026-12-01T08:00:00.000Z', now)).toBe(
+      '2026-12-01T08:00:00.000Z',
+    );
+    expect(savedAtAfterRestore('2026-11-01T08:00:00.000Z', '2026-12-01T08:00:00.000Z', now)).toBe(
+      '2026-12-01T08:00:00.000Z',
+    );
+  });
+
+  it('keeps a later backup made here and ignores odd file times', () => {
+    expect(
+      savedAtAfterRestore('2026-12-10T08:00:00.000Z', '2026-12-01T08:00:00.000Z', now),
+    ).toBeNull();
+    expect(savedAtAfterRestore(null, 'вчера', now)).toBeNull();
+    expect(savedAtAfterRestore(null, '2027-01-01T00:00:00.000Z', now)).toBeNull();
   });
 });
 
@@ -188,6 +213,32 @@ describe('backup reminder on screens', () => {
     await setMeta(db, BACKUP_SAVED_META_KEY, saved.toISOString());
     await renderWithApp(<DiaryScreen />, db);
     expect(await screen.findByText(/^Последняя копия сделана .+\. Сохраните новую/)).toBeTruthy();
+  });
+
+  it('counts a restored file as the last backup', async () => {
+    const exportedAt = new Date();
+    exportedAt.setDate(exportedAt.getDate() - 3);
+    const other = await createTestDb();
+    await saveProfile(other, {
+      userId: 'other-user',
+      sex: 'male',
+      birthDate: '1985-02-02',
+      heightCm: 180,
+      activityLevel: 'moderate',
+      goal: 'maintain',
+      targetKcal: 2500,
+      proteinG: 120,
+      fatG: 80,
+      carbsG: 320,
+      macrosCustom: false,
+    });
+    pick.mockResolvedValueOnce(JSON.stringify(await exportBackup(other, 'other-user', exportedAt)));
+    await entry(addDays(toLocalDate(), -40));
+    await renderWithApp(<BackupScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Выбрать файл копии'));
+    expect(await screen.findByText(/^Последняя копия: /)).toBeTruthy();
+    expect(await getMeta(db, BACKUP_SAVED_META_KEY)).toBe(exportedAt.toISOString());
   });
 
   it('shows the state of backups in the profile', async () => {

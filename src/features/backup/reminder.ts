@@ -42,3 +42,20 @@ export function backupDue(state: BackupState, today: LocalDate): boolean {
     daysBetween(state.firstEntryDate, today) >= BACKUP_FIRST_AFTER_DAYS
   );
 }
+
+/**
+ * The backup time to keep after restoring a file made at `exportedAt`: the phone's data now holds
+ * everything in that file, so it counts as a backup unless a later one was made here. Null when
+ * nothing changes (the stored one is later, or the file's time is unreadable or in the future).
+ */
+export function savedAtAfterRestore(
+  current: string | null,
+  exportedAt: string,
+  now: Date = new Date(),
+): string | null {
+  const exported = parseSavedAt(exportedAt);
+  if (!exported || exported.getTime() > now.getTime()) return null;
+  const saved = parseSavedAt(current);
+  if (saved && saved.getTime() >= exported.getTime()) return null;
+  return exported.toISOString();
+}
