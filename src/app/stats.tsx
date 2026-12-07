@@ -14,6 +14,7 @@ import type { Profile } from '@/db/schema';
 import { EFSA_ENERGY_RANGES, macroEnergyShares } from '@/domain/nutrition';
 import {
   barScale,
+  eatingWindow,
   fillPeriod,
   periodRange,
   periodValues,
@@ -94,6 +95,7 @@ function Stats({ profile }: { profile: Profile }) {
                 <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
               ) : null}
               <MealSharesCard from={from} to={to} />
+              <EatingWindowCard from={from} to={to} today={today} />
               <TopFoodsCard from={from} to={to} />
             </>
           ) : (
@@ -476,6 +478,55 @@ function percent(share: number): string {
 }
 
 /** Each meal's part of the period's calories, in the diary's order, with bars on a 0–100% scale. */
+const clock = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+
+/**
+ * When the day's eating usually starts and ends, from the times entries were logged on their
+ * own day, and the night break that leaves. Hidden until enough finished days have entries.
+ */
+function EatingWindowCard({
+  from,
+  to,
+  today,
+}: {
+  from: LocalDate;
+  to: LocalDate;
+  today: LocalDate;
+}) {
+  const { t } = useTranslation();
+  const entries = useEntriesBetween(from, to);
+  const eating = eatingWindow(entries.data ?? [], today);
+  if (!eating) return null;
+  const span = eating.lastMinute - eating.firstMinute;
+  const duration = (minutes: number) =>
+    t('stats.window.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+  const first = clock(eating.firstMinute);
+  const last = clock(eating.lastMinute);
+
+  return (
+    <>
+      <SectionTitle>{t('stats.window.title')}</SectionTitle>
+      <Card>
+        <View
+          accessible
+          accessibilityLabel={t('stats.window.label', {
+            first,
+            last,
+            window: duration(span),
+            gap: duration(24 * 60 - span),
+          })}
+        >
+          <AppText variant="heading">{t('stats.window.range', { first, last })}</AppText>
+          <AppText>{t('stats.window.window', { duration: duration(span) })}</AppText>
+          <AppText>{t('stats.window.gap', { duration: duration(24 * 60 - span) })}</AppText>
+        </View>
+        <AppText variant="caption">{t('stats.window.hint', { days: eating.days })}</AppText>
+      </Card>
+    </>
+  );
+}
+
 function MealSharesCard({ from, to }: { from: LocalDate; to: LocalDate }) {
   const { t } = useTranslation();
   const c = useColors();
