@@ -10,8 +10,9 @@ import {
   summarize,
   topFoods,
   weightChart,
+  weekdayAverages,
 } from '@/features/stats/model';
-import { formatShortDay } from '@/lib/format';
+import { formatShortDay, weekdayName } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
 import type { DayTotals } from '@/repositories/diary';
 import type { Db } from '@/repositories/types';
@@ -270,5 +271,46 @@ describe('mealShares', () => {
   it('has nothing to say without calories', () => {
     expect(mealShares([])).toBeNull();
     expect(mealShares([{ meal: 'lunch', kcal: 0 }])).toBeNull();
+  });
+});
+
+describe('weekdayAverages', () => {
+  const day = (localDate: string, kcal: number, entries = 1): DayTotals => ({
+    localDate,
+    kcal,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+    entries,
+  });
+  const today = '2026-12-07'; // a Monday
+
+  it('averages finished days with entries for each weekday, Monday first', () => {
+    const result = weekdayAverages(
+      [
+        day('2026-12-07', 900), // today: still going
+        day('2026-12-06', 2500), // Sunday
+        day('2026-12-01', 1500), // Tuesday
+        day('2026-11-30', 2000), // Monday
+        day('2026-11-28', 0, 0), // Saturday without entries
+        day('2026-11-23', 1800), // Monday
+      ],
+      today,
+    );
+    expect(result?.map((d) => d.weekday)).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(result?.[0]).toEqual({ weekday: 1, kcal: 1900, days: 2 });
+    expect(result?.[1]).toEqual({ weekday: 2, kcal: 1500, days: 1 });
+    expect(result?.[5]).toEqual({ weekday: 6, kcal: null, days: 0 });
+    expect(result?.[6]).toEqual({ weekday: 0, kcal: 2500, days: 1 });
+  });
+
+  it('has nothing to compare with a single weekday', () => {
+    expect(weekdayAverages([day('2026-11-30', 2000), day('2026-11-23', 1800)], today)).toBeNull();
+    expect(weekdayAverages([], today)).toBeNull();
+  });
+
+  it('names the days in Russian', () => {
+    expect(weekdayName(1, 'ru', 'short')).toBe('пн');
+    expect(weekdayName(0, 'ru', 'long')).toBe('воскресенье');
   });
 });

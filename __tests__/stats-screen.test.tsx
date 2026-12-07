@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import StatsScreen from '@/app/stats';
-import { addDays, toLocalDate } from '@/lib/local-date';
+import { weekdayName } from '@/lib/format';
+import { addDays, fromLocalDate, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
 import { saveProfile, setActivityToTarget, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -225,6 +226,31 @@ describe('StatsScreen', () => {
     await waitFor(() => expect(screen.getByTestId('average-kcal')).toHaveTextContent('1900 ккал'));
     expect(await screen.findByText('За период: −2,5 кг')).toBeTruthy();
     expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(88);
+  });
+
+  it('compares days of the week for 30 and 90 days', async () => {
+    const today = toLocalDate();
+    const yesterday = addDays(today, -1);
+    const before = addDays(today, -2);
+    await entry(yesterday, 1800);
+    await entry(before, 2200);
+    await entry(addDays(yesterday, -7), 2000);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    expect(screen.queryByText('По дням недели')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));
+    expect(await screen.findByText('По дням недели')).toBeTruthy();
+    expect(screen.getAllByTestId('weekday-average')).toHaveLength(7);
+    const name = (date: string) => weekdayName(fromLocalDate(date).getDay(), 'ru', 'long');
+    expect(
+      screen.getByLabelText(`${name(yesterday)}: в среднем 1900 ккал, дней с записями: 2`),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(`${name(before)}: в среднем 2200 ккал, дней с записями: 1`),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(`${name(today)}: нет законченных дней с записями`)).toBeTruthy();
   });
 
   it('says so instead of listing empty days when the period has no entries', async () => {

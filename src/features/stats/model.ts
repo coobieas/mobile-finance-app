@@ -1,7 +1,7 @@
 import { mealValues, type Meal } from '@/db/schema';
 import type { Nutrients } from '@/domain/nutrition';
 import { chartScale, round1, scaleY } from '@/lib/chart-scale';
-import { addDays, daysBetween, type LocalDate } from '@/lib/local-date';
+import { addDays, daysBetween, fromLocalDate, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 import type { DayTotals } from '@/repositories/diary';
 
@@ -253,5 +253,38 @@ export function mealShares(entries: { meal: Meal; kcal: number }[]): MealShare[]
   return mealValues.map((meal) => {
     const value = kcal.get(meal) ?? 0;
     return { meal, kcal: value, share: value / total };
+  });
+}
+
+/** Monday first, as Russian calendars do; values are JavaScript's getDay() numbers. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+export interface WeekdayAverage {
+  weekday: Weekday;
+  /** Average kcal over this weekday's finished days with entries; null when there are none. */
+  kcal: number | null;
+  days: number;
+}
+
+/**
+ * Average calories for each day of the week, Monday first, over the period's finished days with
+ * entries (the same days as the period average). Null with fewer than two weekdays known, since
+ * there is nothing to compare then.
+ */
+export function weekdayAverages(days: DayTotals[], today: LocalDate): WeekdayAverage[] | null {
+  const sums = new Map<number, { kcal: number; days: number }>();
+  for (const d of days) {
+    if (d.entries === 0 || d.localDate === today) continue;
+    const weekday = fromLocalDate(d.localDate).getDay();
+    const sum = sums.get(weekday) ?? { kcal: 0, days: 0 };
+    sums.set(weekday, { kcal: sum.kcal + d.kcal, days: sum.days + 1 });
+  }
+  if (sums.size < 2) return null;
+  return WEEKDAYS.map((weekday) => {
+    const sum = sums.get(weekday);
+    return sum
+      ? { weekday, kcal: sum.kcal / sum.days, days: sum.days }
+      : { weekday, kcal: null, days: 0 };
   });
 }
