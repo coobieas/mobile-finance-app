@@ -19,6 +19,7 @@ export type NewDiaryEntry = Omit<
 export type DiaryEntryPatch = Partial<
   Pick<
     DiaryEntry,
+    | 'foodRef'
     | 'name'
     | 'grams'
     | 'kcal'

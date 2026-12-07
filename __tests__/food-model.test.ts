@@ -1,7 +1,9 @@
 import { macroMismatch } from '@/domain/nutrition';
 import {
+  canSaveAsFood,
   defaultGrams,
   emptyFoodDraft,
+  foodDraftFromEntry,
   entryName,
   foodMacroMismatch,
   gramsForCount,
@@ -131,5 +133,51 @@ describe('validateFood', () => {
 describe('macroMismatch', () => {
   it('ignores foods without macros', () => {
     expect(macroMismatch({ kcal: 50, protein: 0, fat: 0, carbs: 0 })).toBeNull();
+  });
+});
+
+describe('saving an entry as a food', () => {
+  const entry = {
+    name: 'Плов домашний',
+    grams: 350,
+    kcal: 455,
+    protein: 14,
+    fat: 15.8,
+    carbs: 63,
+    fiber: 3.5,
+    sugar: null,
+    salt: 1.4,
+    method: 'photo' as const,
+  };
+
+  it('scales the numbers to 100 g and keeps the weight as a portion', () => {
+    expect(foodDraftFromEntry(entry, 'Порция')).toEqual({
+      name: 'Плов домашний',
+      brand: '',
+      kcal: '130',
+      protein: '4',
+      fat: '4,5',
+      carbs: '18',
+      fiber: '1',
+      sugar: '',
+      salt: '0,4',
+      portions: [{ label: 'Порция', grams: '350' }],
+    });
+  });
+
+  it('gives values the food editor accepts and that bring back the entry', () => {
+    const draft = foodDraftFromEntry(entry, 'Порция');
+    const result = validateFood(draft);
+    expect(result.value?.food).toMatchObject({ kcal100: 130, protein100: 4, fat100: 4.5 });
+    expect(result.value?.portions).toEqual([{ label: 'Порция', grams: 350 }]);
+    expect(Math.round((130 * 350) / 100)).toBe(entry.kcal);
+  });
+
+  it('is offered only for an entry with a weight and no food behind it', () => {
+    expect(canSaveAsFood(entry, false)).toBe(true);
+    expect(canSaveAsFood(entry, true)).toBe(false);
+    expect(canSaveAsFood({ ...entry, grams: null }, false)).toBe(false);
+    expect(canSaveAsFood({ ...entry, grams: 0 }, false)).toBe(false);
+    expect(canSaveAsFood({ ...entry, method: 'quick' }, false)).toBe(false);
   });
 });
