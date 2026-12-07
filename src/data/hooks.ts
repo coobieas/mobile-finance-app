@@ -61,7 +61,7 @@ import {
 } from '@/repositories/water';
 import { eatenAtFor } from '@/features/entry/model';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
-import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
+import { parseFoodRef, userFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
 import { exportBackup, restoreBackup } from '@/repositories/backup';
 import {
@@ -442,23 +442,34 @@ export function useSaveFood() {
       id,
       food,
       portions,
+      fromEntryId,
     }: {
       id?: string;
       food: FoodInput;
       portions: PortionInput[];
+      /** A new food made from this diary entry, which then refers to it. */
+      fromEntryId?: string;
     }) => {
       if (id) {
         await updateFood(db, id, food, portions);
         await refreshRecipesUsing(db, id);
         return id;
       }
-      return (await createFood(db, userId, food, portions)).id;
+      const created = await createFood(db, userId, food, portions);
+      if (fromEntryId) await updateEntry(db, fromEntryId, { foodRef: userFoodRef(created.id) });
+      return created.id;
     },
     // Every food's details: recipes made with this food were recounted too.
-    onSuccess: () =>
+    onSuccess: (_id, { fromEntryId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.foodAll }),
+        ...(fromEntryId
+          ? [
+              queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+              queryClient.invalidateQueries({ queryKey: queryKeys.entry(fromEntryId) }),
+            ]
+          : []),
       ]),
   });
 }

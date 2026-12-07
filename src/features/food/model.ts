@@ -1,4 +1,4 @@
-import type { Food, FoodPortion } from '@/db/schema';
+import type { DiaryEntry, Food, FoodPortion } from '@/db/schema';
 import {
   EXTRAS,
   forGrams,
@@ -138,6 +138,45 @@ export function draftFromFood(food: Food, portions: FoodPortion[]): FoodDraft {
     sugar: extraToInput('sugar', food.sugar100),
     salt: extraToInput('salt', food.salt100),
     portions: portions.map((p) => ({ label: p.label, grams: numToInput(p.grams) })),
+  };
+}
+
+type EntrySource = Pick<
+  DiaryEntry,
+  'name' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | Extra | 'method'
+>;
+
+/**
+ * A diary entry typed by hand or estimated from a photo can become one of the person's own
+ * foods, so it is found in search next time. Its weight is needed for the values per 100 g;
+ * quick calories have none, and an entry of a food that still exists has nothing to add.
+ */
+export function canSaveAsFood(entry: EntrySource, hasFood: boolean): boolean {
+  return !hasFood && entry.method !== 'quick' && entry.grams != null && entry.grams > 0;
+}
+
+/**
+ * The food editor filled from an entry: its numbers scaled to 100 g (kcal whole, like on
+ * labels) and its weight as the one portion, named `portionLabel`. Unknown extras stay empty.
+ */
+export function foodDraftFromEntry(entry: EntrySource, portionLabel: string): FoodDraft {
+  const grams = entry.grams ?? 100;
+  const per100 = (n: number) => (n * 100) / grams;
+  const extra = (key: Extra) => {
+    const value = entry[key];
+    return extraToInput(key, value == null ? null : per100(value));
+  };
+  return {
+    name: entry.name,
+    brand: '',
+    kcal: numToInput(Math.round(per100(entry.kcal))),
+    protein: numToInput(per100(entry.protein)),
+    fat: numToInput(per100(entry.fat)),
+    carbs: numToInput(per100(entry.carbs)),
+    fiber: extra('fiber'),
+    sugar: extra('sugar'),
+    salt: extra('salt'),
+    portions: [{ label: portionLabel, grams: numToInput(grams) }],
   };
 }
 

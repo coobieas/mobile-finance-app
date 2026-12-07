@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDeleteFood, useEditableFood, useSaveFood } from '@/data/hooks';
+import { useDeleteFood, useEditableFood, useEntry, useSaveFood } from '@/data/hooks';
 import { usePhotoClient } from '@/data/photo-context';
 import { EXTRAS } from '@/domain/nutrition';
 import {
   applyLabel,
   draftFromFood,
   emptyFoodDraft,
+  foodDraftFromEntry,
   foodMacroMismatch,
   validateFood,
   type FoodDraft,
@@ -32,23 +33,50 @@ type Params = {
   date?: string;
   /** Set when the food is created for a scanned barcode nobody knew, so the next scan finds it. */
   barcode?: string;
+  /** A diary entry to make the new food from; the entry then refers to the food. */
+  fromEntry?: string;
 };
+
+/** What the numbers of a food made from an entry were counted from, for the note under them. */
+type EntryBasis = { grams: number; kcal: number };
 
 export default function FoodEditScreen() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<Params>();
   const existing = useEditableFood(params.id);
+  const fromEntry = (!params.id && params.fromEntry) || '';
+  const source = useEntry(fromEntry);
 
-  if (existing.isPending) return <CenterMessage loading />;
-  if (existing.isError) return <CenterMessage>{t('common.loadError')}</CenterMessage>;
+  if (existing.isPending || (fromEntry && source.isPending)) return <CenterMessage loading />;
+  if (existing.isError || source.isError)
+    return <CenterMessage>{t('common.loadError')}</CenterMessage>;
   if (params.id && !existing.data) return <CenterMessage>{t('food.notFound')}</CenterMessage>;
+  if (fromEntry && !source.data) return <CenterMessage>{t('entry.notFound')}</CenterMessage>;
+  if (source.data) {
+    const { grams, kcal } = source.data;
+    return (
+      <FoodEditor
+        initial={foodDraftFromEntry(source.data, t('food.portionFromEntry'))}
+        params={params}
+        entryBasis={grams ? { grams, kcal } : null}
+      />
+    );
+  }
   const initial = existing.data
     ? draftFromFood(existing.data.food, existing.data.portions)
     : emptyFoodDraft(params.name ?? '');
   return <FoodEditor initial={initial} params={params} />;
 }
 
-function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params }) {
+function FoodEditor({
+  initial,
+  params,
+  entryBasis = null,
+}: {
+  initial: FoodDraft;
+  params: Params;
+  entryBasis?: EntryBasis | null;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const save = useSaveFood();
@@ -80,7 +108,12 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
     }
     const food = isNew && barcode ? { ...result.value.food, barcode } : result.value.food;
     save.mutate(
-      { id: params.id, food, portions: result.value.portions },
+      {
+        id: params.id,
+        food,
+        portions: result.value.portions,
+        fromEntryId: (isNew && params.fromEntry) || undefined,
+      },
       {
         onSuccess: (id) => {
           if (addingToMeal) {
@@ -138,6 +171,14 @@ function FoodEditor({ initial, params }: { initial: FoodDraft; params: Params })
       />
 
       <SectionTitle>{t('food.nutritionPer100')}</SectionTitle>
+      {entryBasis && !label ? (
+        <AppText testID="entry-basis-note">
+          {t('food.fromEntry', {
+            grams: formatNum(entryBasis.grams, 1),
+            kcal: formatNum(entryBasis.kcal),
+          })}
+        </AppText>
+      ) : null}
       {label ? (
         <AppText
           accessibilityLiveRegion="polite"

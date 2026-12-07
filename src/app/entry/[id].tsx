@@ -15,7 +15,7 @@ import type { DiaryEntryPatch } from '@/repositories/diary';
 import { EntryForm } from '@/features/entry/EntryForm';
 import { DayStepper } from '@/features/entry/DayStepper';
 import { draftFromEntry, entryTime, entryWhen } from '@/features/entry/model';
-import type { FoodDetails } from '@/features/food/model';
+import { canSaveAsFood, type FoodDetails } from '@/features/food/model';
 import { PortionForm } from '@/features/food/PortionForm';
 import { maskTimeInput, parseTime } from '@/lib/time';
 import { useToday } from '@/lib/use-today';
@@ -160,6 +160,17 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
     );
   }
 
+  // A dish typed by hand or estimated from a photo, kept for search next time. The food editor
+  // starts from the entry as saved and links the entry to the new food.
+  const saveAsFoodButton = canSaveAsFood(entry, details != null) ? (
+    <Button
+      variant="ghost"
+      title={t('entry.saveAsFood')}
+      accessibilityLabel={t('entry.saveAsFoodLabel', { name: entry.name })}
+      onPress={() => router.push({ pathname: '/food/edit', params: { fromEntry: entry.id } })}
+    />
+  ) : null;
+
   return (
     <EntryForm
       initial={draftFromEntry(entry)}
@@ -171,6 +182,7 @@ function EditEntry({ entry, details }: { entry: DiaryEntry; details: FoodDetails
       footer={
         <>
           {againButton}
+          {saveAsFoodButton}
           {deleteButton}
         </>
       }
