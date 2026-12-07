@@ -54,6 +54,34 @@ describe('foods', () => {
     expect(await searchUserFoods(db, 'someone-else', 'гречка')).toEqual([]);
   });
 
+  it('lists names that start with the query first, then names with a word that does', async () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day));
+    // Created oldest first, so the latest edited would otherwise come first.
+    await createFood(db, USER, { name: 'Молоко 2,5%', brand: null, ...per100 }, [], at(1));
+    await createFood(db, USER, { name: 'Шоколад молочный', brand: null, ...per100 }, [], at(2));
+    await createFood(
+      db,
+      USER,
+      { name: 'Кисломолочный продукт', brand: null, ...per100 },
+      [],
+      at(3),
+    );
+    await createFood(db, USER, { name: 'Коктейль молочный', brand: null, ...per100 }, [], at(4));
+    await createFood(db, USER, { name: 'Творог', brand: 'Молочная речка', ...per100 }, [], at(5));
+
+    expect((await searchUserFoods(db, USER, 'мол')).map((f) => f.name)).toEqual([
+      'Молоко 2,5%',
+      'Творог',
+      'Коктейль молочный',
+      'Шоколад молочный',
+      'Кисломолочный продукт',
+    ]);
+    // Every word must match; the first one decides the order.
+    expect((await searchUserFoods(db, USER, 'молочный шок')).map((f) => f.name)).toEqual([
+      'Шоколад молочный',
+    ]);
+  });
+
   it('finds ё and е interchangeably and treats % literally', async () => {
     await createFood(db, USER, { name: 'Мёд', brand: null, ...per100 });
     await createFood(db, USER, { name: 'Сок 100%', brand: null, ...per100 });

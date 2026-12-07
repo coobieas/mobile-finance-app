@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { foodPortions, foods, type Food, type FoodPortion } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
-import { likePatterns, normalizeSearch } from '@/lib/search';
+import { escapeLike, likePatterns, normalizeSearch } from '@/lib/search';
 import { createSerialQueue } from '@/lib/serial';
 import type { OffProduct } from '@/services/off/parse';
 
@@ -147,11 +147,16 @@ export async function searchUserFoods(
   limit = 30,
 ): Promise<Food[]> {
   const words = likePatterns(query).map((p) => sql`${foods.searchName} LIKE ${p} ESCAPE '\\'`);
+  // Names that start with the first word come first, then names with a word that starts with
+  // it ("молоко" before "коктейль молочный" before "кисломолочный"); the latest edited next.
+  const first = escapeLike(normalizeSearch(query).split(' ')[0] ?? '');
+  const rank = sql`CASE WHEN ${foods.searchName} LIKE ${`${first}%`} ESCAPE '\\' THEN 0
+    WHEN ${foods.searchName} LIKE ${`% ${first}%`} ESCAPE '\\' THEN 1 ELSE 2 END`;
   return db
     .select()
     .from(foods)
     .where(and(eq(foods.userId, userId), isNull(foods.deletedAt), ...words))
-    .orderBy(desc(foods.updatedAt))
+    .orderBy(rank, desc(foods.updatedAt))
     .limit(limit)
     .all();
 }
