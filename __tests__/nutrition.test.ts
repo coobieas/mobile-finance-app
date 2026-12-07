@@ -2,7 +2,9 @@ import {
   bmr,
   calculateTargets,
   forGrams,
+  EFSA_ENERGY_RANGES,
   kcalFromMacros,
+  macroEnergyShares,
   macrosFor,
   sumNutrients,
   tdee,
@@ -130,5 +132,32 @@ describe('portion math', () => {
         { kcal: 165, protein: 31, fat: 3.6, carbs: 0 },
       ]),
     ).toEqual({ kcal: 440, protein: 41.5, fat: 6.4, carbs: 53.3 });
+  });
+});
+
+describe('macroEnergyShares', () => {
+  it("gives whole percents of the macros' energy that add up to 100", () => {
+    // 400 + 450 + 800 = 1650 kcal: 24.2 %, 27.3 %, 48.5 %.
+    expect(macroEnergyShares({ protein: 100, fat: 50, carbs: 200 })).toEqual({
+      protein: 24,
+      fat: 27,
+      carbs: 49,
+    });
+    // Thirds: the remainders tie, and the sum still comes to 100.
+    const thirds = macroEnergyShares({ protein: 25, fat: 100 / 9, carbs: 25 })!;
+    expect(thirds.protein + thirds.fat + thirds.carbs).toBe(100);
+    expect(macroEnergyShares({ protein: 0, fat: 10, carbs: 0 })).toEqual({
+      protein: 0,
+      fat: 100,
+      carbs: 0,
+    });
+  });
+
+  it('has nothing to say without macros', () => {
+    expect(macroEnergyShares({ protein: 0, fat: 0, carbs: 0 })).toBeNull();
+  });
+
+  it("uses EFSA's adult ranges for fat and carbs", () => {
+    expect(EFSA_ENERGY_RANGES).toEqual({ fat: [20, 35], carbs: [45, 60] });
   });
 });

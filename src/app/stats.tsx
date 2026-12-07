@@ -11,6 +11,7 @@ import {
   useWeightsBetween,
 } from '@/data/hooks';
 import type { Profile } from '@/db/schema';
+import { EFSA_ENERGY_RANGES, macroEnergyShares } from '@/domain/nutrition';
 import {
   barScale,
   fillPeriod,
@@ -74,6 +75,7 @@ function Stats({ profile }: { profile: Profile }) {
       ) : (
         <>
           <Average profile={profile} summary={summary} total={days.length} />
+          <EnergySharesCard summary={summary} />
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
           <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
@@ -162,6 +164,64 @@ function Average({
       <AppText variant="caption">
         {t('stats.loggedDays', { logged: summary.loggedDays, total })}
       </AppText>
+    </Card>
+  );
+}
+
+/**
+ * Where the average day's calories come from: the shares of protein, fat and carbs, with
+ * EFSA's reference intake ranges for fat and carbs. Hidden until there is an average.
+ */
+function EnergySharesCard({ summary }: { summary: PeriodSummary }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const shares = summary.average ? macroEnergyShares(summary.average) : null;
+  if (!shares) return null;
+  const rows = [
+    { key: 'protein', color: c.protein, range: null },
+    { key: 'fat', color: c.fat, range: EFSA_ENERGY_RANGES.fat },
+    { key: 'carbs', color: c.carbs, range: EFSA_ENERGY_RANGES.carbs },
+  ] as const;
+
+  return (
+    <Card>
+      <AppText variant="caption">{t('stats.energy.title')}</AppText>
+      <View
+        accessible
+        accessibilityLabel={t('stats.energy.label', { ...shares })}
+        style={[styles.shareBar, { backgroundColor: c.card }]}
+      >
+        {rows.map(({ key, color }) =>
+          shares[key] > 0 ? (
+            <View key={key} style={{ flex: shares[key], backgroundColor: color }} />
+          ) : null,
+        )}
+      </View>
+      {rows.map(({ key, color, range }) => {
+        const share = shares[key];
+        const position = !range
+          ? null
+          : share < range[0]
+            ? t('stats.energy.below')
+            : share > range[1]
+              ? t('stats.energy.above')
+              : null;
+        return (
+          <View key={key} style={styles.shareRow}>
+            <View style={[styles.shareDot, { backgroundColor: color }]} />
+            <AppText style={styles.flex}>
+              {t('stats.energy.row', { label: t(`diary.macros.${key}`), share })}
+              {position ? `, ${position}` : ''}
+            </AppText>
+            {range ? (
+              <AppText variant="muted">
+                {t('stats.energy.range', { from: range[0], to: range[1] })}
+              </AppText>
+            ) : null}
+          </View>
+        );
+      })}
+      <AppText variant="caption">{t('stats.energy.hint')}</AppText>
     </Card>
   );
 }
@@ -604,6 +664,10 @@ const styles = StyleSheet.create({
   spinner: { marginVertical: 24 },
   start: { alignSelf: 'flex-start' },
   macros: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  flex: { flex: 1 },
+  shareBar: { flexDirection: 'row', height: 12, gap: 2, borderRadius: 6, overflow: 'hidden' },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  shareDot: { width: 10, height: 10, borderRadius: 5 },
   streak: { gap: 4 },
   streakRow: { flexDirection: 'row', gap: 12 },
   streakStat: { flex: 1 },

@@ -254,6 +254,39 @@ export function kcalFromMacros(n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>):
 }
 
 /**
+ * EFSA reference intake ranges for adults, in % of energy (EFSA 2010 dietary reference values
+ * for fats and for carbohydrates). Protein has none: EFSA gives it in g per kg of body weight.
+ */
+export const EFSA_ENERGY_RANGES = { fat: [20, 35], carbs: [45, 60] } as const;
+
+export interface MacroShares {
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
+/**
+ * Shares of the energy from protein, fat and carbs, in whole percent adding up to 100
+ * (largest remainder), from the macros' own calories; null when there are no macros.
+ */
+export function macroEnergyShares(
+  n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>,
+): MacroShares | null {
+  const total = kcalFromMacros(n);
+  if (!(total > 0)) return null;
+  const keys = ['protein', 'fat', 'carbs'] as const;
+  const exact = keys.map((key) => ((n[key] * KCAL_PER_GRAM[key]) / total) * 100);
+  const shares = exact.map(Math.floor);
+  const byRemainder = keys
+    .map((_, i) => i)
+    .sort((a, b) => exact[b] - shares[b] - (exact[a] - shares[a]));
+  for (let left = 100 - shares.reduce((a, b) => a + b, 0), i = 0; left > 0; left--, i++) {
+    shares[byRemainder[i]] += 1;
+  }
+  return { protein: shares[0], fat: shares[1], carbs: shares[2] };
+}
+
+/**
  * Calories implied by macros when they disagree with the stated calories by more than 20 %,
  * otherwise null. Usually a typo, or calories copied from another column of the label.
  */
