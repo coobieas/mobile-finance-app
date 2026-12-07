@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
@@ -257,4 +257,43 @@ export async function listDailyTotals(
     .groupBy(diaryEntries.localDate)
     .orderBy(asc(diaryEntries.localDate))
     .all();
+}
+
+/** At most this many entries come back from a diary search. */
+export const DIARY_SEARCH_LIMIT = 100;
+
+/**
+ * Live entries whose name has every word of the query, newest day first, at most `limit`,
+ * and whether more matched. Matching runs here rather than in SQL, because SQLite's LIKE and
+ * LOWER fold only ASCII and diary names are mostly Cyrillic.
+ */
+export async function searchEntries(
+  db: Db,
+  userId: string,
+  query: string,
+  limit = DIARY_SEARCH_LIMIT,
+): Promise<{ entries: DiaryEntry[]; more: boolean }> {
+  const words = normalizeSearch(query).split(' ').filter(Boolean);
+  if (words.length === 0) return { entries: [], more: false };
+  const newestFirst = [desc(diaryEntries.localDate), desc(diaryEntries.eatenAt)];
+  const names = await db
+    .select({ id: diaryEntries.id, name: diaryEntries.name })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), isNull(diaryEntries.deletedAt)))
+    .orderBy(...newestFirst)
+    .all();
+  const ids = names
+    .filter((row) => {
+      const name = normalizeSearch(row.name);
+      return words.every((word) => name.includes(word));
+    })
+    .map((row) => row.id);
+  if (ids.length === 0) return { entries: [], more: false };
+  const entries = await db
+    .select()
+    .from(diaryEntries)
+    .where(inArray(diaryEntries.id, ids.slice(0, limit)))
+    .orderBy(...newestFirst)
+    .all();
+  return { entries, more: ids.length > limit };
 }
