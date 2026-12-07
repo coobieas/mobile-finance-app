@@ -21,6 +21,7 @@ import {
   mealShares,
   summarize,
   topFoods,
+  weekdayAverages,
   weightChart,
   type Period,
   type PeriodSummary,
@@ -28,7 +29,7 @@ import {
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
-import { formatNum, formatShortDay, relativeDay } from '@/lib/format';
+import { formatNum, formatShortDay, relativeDay, weekdayName } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
@@ -83,6 +84,9 @@ function Stats({ profile }: { profile: Profile }) {
               <AppText variant="caption">{t('stats.daysHint')}</AppText>
               {profile.activityToTarget ? (
                 <AppText variant="caption">{t('stats.activityNote')}</AppText>
+              ) : null}
+              {period !== '7' ? (
+                <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
               ) : null}
               <MealSharesCard from={from} to={to} />
               <TopFoodsCard from={from} to={to} />
@@ -474,7 +478,6 @@ function DayBars({
   const c = useColors();
   const setDate = useSession((s) => s.setSelectedDate);
   const scale = barScale(days, targetKcal);
-  const targetAt = `${(targetKcal / scale) * 100}%` as const;
 
   return (
     <Card style={styles.days}>
@@ -499,17 +502,7 @@ function DayBars({
             <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
               {label}
             </AppText>
-            <View style={[styles.track, { backgroundColor: c.track }]}>
-              {d.kcal > 0 ? (
-                <View
-                  style={[
-                    styles.fill,
-                    { width: `${(d.kcal / scale) * 100}%`, backgroundColor: c.primary },
-                  ]}
-                />
-              ) : null}
-              <View style={[styles.targetMark, { left: targetAt, backgroundColor: c.text }]} />
-            </View>
+            <KcalBar kcal={d.kcal} scale={scale} targetKcal={targetKcal} />
             <AppText
               variant="caption"
               style={[styles.dayValue, value ? { color: c.text } : null]}
@@ -521,6 +514,86 @@ function DayBars({
         );
       })}
     </Card>
+  );
+}
+
+/** A day's calories as a bar on a shared scale, with a mark at the target. */
+function KcalBar({ kcal, scale, targetKcal }: { kcal: number; scale: number; targetKcal: number }) {
+  const c = useColors();
+  return (
+    <View style={[styles.track, { backgroundColor: c.track }]}>
+      {kcal > 0 ? (
+        <View
+          style={[styles.fill, { width: `${(kcal / scale) * 100}%`, backgroundColor: c.primary }]}
+        />
+      ) : null}
+      <View
+        style={[
+          styles.targetMark,
+          { left: `${(targetKcal / scale) * 100}%`, backgroundColor: c.text },
+        ]}
+      />
+    </View>
+  );
+}
+
+/**
+ * Average calories for each day of the week over the period, Monday first, on the same kind of
+ * scale as the day bars. Shown for 30 and 90 days, where each weekday has several days.
+ */
+function WeekdayBars({
+  days,
+  today,
+  targetKcal,
+}: {
+  days: DayTotals[];
+  today: LocalDate;
+  targetKcal: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const averages = weekdayAverages(days, today);
+  if (!averages) return null;
+  const scale = Math.max(targetKcal * 1.25, ...averages.map((a) => a.kcal ?? 0), 1);
+
+  return (
+    <>
+      <SectionTitle>{t('stats.weekdays.title')}</SectionTitle>
+      <Card style={styles.days}>
+        {averages.map((a) => {
+          const value = a.kcal != null ? t('stats.dayValue', { kcal: formatNum(a.kcal) }) : null;
+          const day = weekdayName(a.weekday, i18n.language, 'long');
+          return (
+            <View
+              key={a.weekday}
+              accessible
+              accessibilityLabel={
+                value
+                  ? t('stats.weekdays.label', { day, value, days: a.days })
+                  : t('stats.weekdays.labelNone', { day })
+              }
+              style={styles.day}
+              testID="weekday-average"
+            >
+              <AppText variant="caption" style={styles.weekdayLabel}>
+                {weekdayName(a.weekday, i18n.language, 'short')}
+              </AppText>
+              <KcalBar kcal={a.kcal ?? 0} scale={scale} targetKcal={targetKcal} />
+              <AppText
+                variant="caption"
+                style={[styles.dayValue, value ? { color: c.text } : null]}
+                numberOfLines={1}
+              >
+                {value ?? '—'}
+              </AppText>
+            </View>
+          );
+        })}
+        <AppText variant="caption" style={styles.weekdayHint}>
+          {t('stats.weekdays.hint')}
+        </AppText>
+      </Card>
+    </>
   );
 }
 
@@ -537,6 +610,8 @@ const styles = StyleSheet.create({
   days: { gap: 0, paddingVertical: 6 },
   day: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
   dayLabel: { width: 96 },
+  weekdayLabel: { width: 28 },
+  weekdayHint: { marginTop: 6, marginBottom: 4 },
   track: { flex: 1, height: BAR, justifyContent: 'center' },
   fill: {
     height: BAR,
