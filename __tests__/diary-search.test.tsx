@@ -4,7 +4,9 @@ import { router } from 'expo-router';
 import DiarySearchScreen from '@/app/diary-search';
 import type { Meal } from '@/db/schema';
 import { addEntry, deleteEntry, searchEntries } from '@/repositories/diary';
+import { searchNotes, setNote } from '@/repositories/notes';
 import type { Db } from '@/repositories/types';
+import { useSession } from '@/stores/session';
 
 import { renderWithApp, TEST_USER } from '../test-utils/render';
 import { resetRouterMock } from '../test-utils/router-mock';
@@ -113,6 +115,56 @@ describe('DiarySearchScreen', () => {
     await renderWithApp(<DiarySearchScreen />, db);
     await fireEvent.changeText(screen.getByLabelText('Что найти в дневнике'), 'пицца');
     await fireEvent(screen.getByLabelText('Что найти в дневнике'), 'submitEditing');
-    expect(await screen.findByText('В дневнике нет записей «пицца».')).toBeTruthy();
+    expect(await screen.findByText('В дневнике нет записей и заметок «пицца».')).toBeTruthy();
+  });
+});
+
+describe('searchNotes', () => {
+  it('finds notes by every word whatever the case or ё, newest day first', async () => {
+    await setNote(db, TEST_USER, '2026-11-20', 'Болела голова после ужина');
+    await setNote(db, TEST_USER, '2026-12-01', 'Ёлка, гости. Голова не болела');
+    await setNote(db, TEST_USER, '2026-12-02', 'Тренировка');
+    await setNote(db, 'someone-else', '2026-12-03', 'Голова болела');
+    await setNote(db, TEST_USER, '2026-12-04', 'Болела голова');
+    await setNote(db, TEST_USER, '2026-12-04', null); // removed
+
+    const days = async (query: string) =>
+      (await searchNotes(db, TEST_USER, query)).notes.map((n) => n.localDate);
+    expect(await days('голова болела')).toEqual(['2026-12-01', '2026-11-20']);
+    expect(await days('ЕЛКА')).toEqual(['2026-12-01']);
+    expect(await days('  ')).toEqual([]);
+    expect(await searchNotes(db, TEST_USER, 'голова', 1)).toMatchObject({ more: true });
+  });
+});
+
+describe('DiarySearchScreen with notes', () => {
+  beforeEach(() => useSession.setState({ selectedDate: null }));
+  afterEach(() => useSession.setState({ selectedDate: null }));
+
+  it("lists matching notes apart from entries and opens the note's day", async () => {
+    await add('2026-12-01', 'Торт Наполеон', { meal: 'dinner' });
+    await setNote(db, TEST_USER, '2026-11-28', 'День рождения, торт и шампанское');
+    await renderWithApp(<DiarySearchScreen />, db);
+
+    await fireEvent.changeText(screen.getByLabelText('Что найти в дневнике'), 'торт');
+    await fireEvent.press(screen.getByRole('button', { name: 'Найти' }));
+    expect(await screen.findByText('Найдено записей: 1')).toBeTruthy();
+    expect(screen.getByText('Найдено заметок: 1')).toBeTruthy();
+    expect(screen.getByText('Записи')).toBeTruthy();
+    expect(screen.getByText('Заметки к дням')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('День рождения, торт и шампанское'));
+    expect(useSession.getState().selectedDate).toBe('2026-11-28');
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
+  });
+
+  it('shows notes alone without section titles', async () => {
+    await setNote(db, TEST_USER, '2026-11-28', 'Отравление, ел мало');
+    await renderWithApp(<DiarySearchScreen />, db);
+    await fireEvent.changeText(screen.getByLabelText('Что найти в дневнике'), 'отравление');
+    await fireEvent.press(screen.getByRole('button', { name: 'Найти' }));
+    expect(await screen.findByText('Найдено заметок: 1')).toBeTruthy();
+    expect(screen.queryByText('Заметки к дням')).toBeNull();
+    expect(screen.queryByText(/Найдено записей/)).toBeNull();
   });
 });

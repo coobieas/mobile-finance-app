@@ -3,19 +3,21 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { useDiarySearch } from '@/data/hooks';
+import { useDiarySearch, useNoteSearch } from '@/data/hooks';
 import { formatDay, formatNum } from '@/lib/format';
 import { useToday } from '@/lib/use-today';
 import { DIARY_SEARCH_LIMIT } from '@/repositories/diary';
-import { ListRow } from '@/ui/list';
+import { NOTE_SEARCH_LIMIT } from '@/repositories/notes';
+import { useSession } from '@/stores/session';
+import { ListRow, SectionTitle } from '@/ui/list';
 import { AppText, Button, Card } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
 /**
- * Finds diary entries by name across all days, newest first, such as when and how much of a
- * dish was eaten. Searches on "Найти" or the keyboard's search key, not on every letter, since
- * it reads every entry's name. A result opens the entry, where it can be edited or added to
- * today.
+ * Finds diary entries by name and day notes by text across all days, newest first, such as when
+ * and how much of a dish was eaten or when a note mentioned something. Searches on "Найти" or
+ * the keyboard's search key, not on every letter, since it reads every entry and note. An entry
+ * opens the entry screen, where it can be edited or added to today; a note opens its day.
  */
 export default function DiarySearchScreen() {
   const { t } = useTranslation();
@@ -58,49 +60,87 @@ export default function DiarySearchScreen() {
 function Results({ query }: { query: string }) {
   const { t, i18n } = useTranslation();
   const today = useToday();
-  const result = useDiarySearch(query);
+  const setDate = useSession((s) => s.setSelectedDate);
+  const entryResult = useDiarySearch(query);
+  const noteResult = useNoteSearch(query);
 
-  if (result.isPending) return <ActivityIndicator style={styles.spinner} />;
-  if (result.isError) return <AppText variant="muted">{t('common.loadError')}</AppText>;
-  const { entries, more } = result.data;
-  if (entries.length === 0) {
+  if (entryResult.isPending || noteResult.isPending) {
+    return <ActivityIndicator style={styles.spinner} />;
+  }
+  if (entryResult.isError || noteResult.isError) {
+    return <AppText variant="muted">{t('common.loadError')}</AppText>;
+  }
+  const { entries, more } = entryResult.data;
+  const { notes, more: moreNotes } = noteResult.data;
+  if (entries.length === 0 && notes.length === 0) {
     return (
       <AppText variant="muted" accessibilityLiveRegion="polite">
         {t('diarySearch.none', { query })}
       </AppText>
     );
   }
+  // Section titles only when both kinds were found, so a plain entry search looks as before.
+  const both = entries.length > 0 && notes.length > 0;
   return (
     <>
-      <AppText variant="caption" accessibilityLiveRegion="polite">
-        {more
-          ? t('diarySearch.more', { limit: DIARY_SEARCH_LIMIT })
-          : t('diarySearch.found', { n: entries.length })}
-      </AppText>
-      <Card style={styles.list}>
-        {entries.map((e, i) => {
-          const kcal = formatNum(e.kcal);
-          return (
-            <ListRow
-              key={e.id}
-              first={i === 0}
-              title={e.name}
-              subtitle={t('diarySearch.line', {
-                day: formatDay(e.localDate, today, i18n.language),
-                meal: t(`diary.meals.${e.meal}`),
-              })}
-              right={
-                <AppText>
-                  {e.grams != null
-                    ? t('diarySearch.valueGrams', { grams: formatNum(e.grams), kcal })
-                    : t('diarySearch.value', { kcal })}
-                </AppText>
-              }
-              onPress={() => router.push({ pathname: '/entry/[id]', params: { id: e.id } })}
-            />
-          );
-        })}
-      </Card>
+      {entries.length > 0 ? (
+        <>
+          {both ? <SectionTitle>{t('diarySearch.entriesTitle')}</SectionTitle> : null}
+          <AppText variant="caption" accessibilityLiveRegion="polite">
+            {more
+              ? t('diarySearch.more', { limit: DIARY_SEARCH_LIMIT })
+              : t('diarySearch.found', { n: entries.length })}
+          </AppText>
+          <Card style={styles.list}>
+            {entries.map((e, i) => {
+              const kcal = formatNum(e.kcal);
+              return (
+                <ListRow
+                  key={e.id}
+                  first={i === 0}
+                  title={e.name}
+                  subtitle={t('diarySearch.line', {
+                    day: formatDay(e.localDate, today, i18n.language),
+                    meal: t(`diary.meals.${e.meal}`),
+                  })}
+                  right={
+                    <AppText>
+                      {e.grams != null
+                        ? t('diarySearch.valueGrams', { grams: formatNum(e.grams), kcal })
+                        : t('diarySearch.value', { kcal })}
+                    </AppText>
+                  }
+                  onPress={() => router.push({ pathname: '/entry/[id]', params: { id: e.id } })}
+                />
+              );
+            })}
+          </Card>
+        </>
+      ) : null}
+      {notes.length > 0 ? (
+        <>
+          {both ? <SectionTitle>{t('diarySearch.notesTitle')}</SectionTitle> : null}
+          <AppText variant="caption" accessibilityLiveRegion="polite">
+            {moreNotes
+              ? t('diarySearch.notesMore', { limit: NOTE_SEARCH_LIMIT })
+              : t('diarySearch.notesFound', { n: notes.length })}
+          </AppText>
+          <Card style={styles.list}>
+            {notes.map((note, i) => (
+              <ListRow
+                key={note.id}
+                first={i === 0}
+                title={note.text}
+                subtitle={formatDay(note.localDate, today, i18n.language)}
+                onPress={() => {
+                  setDate(note.localDate);
+                  router.dismissTo('/');
+                }}
+              />
+            ))}
+          </Card>
+        </>
+      ) : null}
     </>
   );
 }

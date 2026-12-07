@@ -28,7 +28,7 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
-import { getNote, listNotesBetween, setNote } from '@/repositories/notes';
+import { getNote, listNotesBetween, searchNotes, setNote } from '@/repositories/notes';
 import {
   deleteFast,
   endFast,
@@ -169,6 +169,8 @@ export const queryKeys = {
   measurements: (userId: string) => ['measurements', userId] as const,
   notes: (userId: string) => ['notes', userId] as const,
   note: (userId: string, date: LocalDate) => ['notes', userId, date] as const,
+  /** Under the notes key, so editing a note refreshes the results. */
+  noteSearch: (userId: string, query: string) => ['notes', userId, 'search', query] as const,
   fasting: (userId: string) => ['fasting', userId] as const,
   activeFast: (userId: string) => ['fasting', userId, 'active'] as const,
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
@@ -240,6 +242,17 @@ export function useDiarySearch(query: string) {
   return useQuery({
     queryKey: queryKeys.diarySearch(userId, query),
     queryFn: () => searchEntries(db, userId, query),
+    enabled: query.trim() !== '',
+  });
+}
+
+/** Day notes with every word of the query, newest first; runs only for a non-empty query. */
+export function useNoteSearch(query: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.noteSearch(userId, query),
+    queryFn: () => searchNotes(db, userId, query),
     enabled: query.trim() !== '',
   });
 }
