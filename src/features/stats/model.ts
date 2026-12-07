@@ -13,6 +13,15 @@ export function periodRange(today: LocalDate, period: Period): { from: LocalDate
   return { from: addDays(today, 1 - Number(period)), to: today };
 }
 
+/** The same number of days just before the period, to compare averages with. */
+export function previousPeriodRange(
+  today: LocalDate,
+  period: Period,
+): { from: LocalDate; to: LocalDate } {
+  const days = Number(period);
+  return { from: addDays(today, 1 - 2 * days), to: addDays(today, -days) };
+}
+
 /** Every day of the period, newest first, with zero totals for days without entries. */
 export function fillPeriod(totals: DayTotals[], today: LocalDate, period: Period): DayTotals[] {
   const byDate = new Map(totals.map((d) => [d.localDate, d]));
