@@ -251,6 +251,44 @@ describe('EditEntryScreen', () => {
     });
   });
 
+  it('offers to save a dish typed by hand as an own food', async () => {
+    const entry = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    await fireEvent.press(
+      await screen.findByLabelText(
+        'Сохранить «Омлет» как свой продукт, чтобы находить его в поиске',
+      ),
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/food/edit',
+      params: { fromEntry: entry.id },
+    });
+  });
+
+  it('does not offer it for quick calories', async () => {
+    const entry = await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-01',
+      eatenAt: '2026-12-01T09:00:00.000Z',
+      meal: 'snack',
+      foodRef: null,
+      name: 'Быстрые калории',
+      grams: null,
+      kcal: 200,
+      protein: 0,
+      fat: 0,
+      carbs: 0,
+      method: 'quick',
+    });
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+
+    expect(await screen.findByLabelText('Калории, ккал')).toBeTruthy();
+    expect(screen.queryByText('Сохранить как свой продукт')).toBeNull();
+  });
+
   it('says so when the entry is gone', async () => {
     params.mockReturnValue({ id: 'missing' });
     await renderWithApp(<EditEntryScreen />, db);
@@ -349,5 +387,15 @@ describe('EditEntryScreen for an entry made from a food', () => {
     params.mockReturnValue({ id: entry.id });
     await renderWithApp(<EditEntryScreen />, db);
     expect((await screen.findByLabelText('Калории, ккал')).props.value).toBe('165');
+    // The food is gone, so it can be saved again.
+    expect(screen.getByText('Сохранить как свой продукт')).toBeTruthy();
+  });
+
+  it('does not offer to save a portion of an existing food as a food', async () => {
+    const { entry } = await seed();
+    params.mockReturnValue({ id: entry.id });
+    await renderWithApp(<EditEntryScreen />, db);
+    await fireEvent.press(await screen.findByText('Изменить числа вручную'));
+    expect(screen.queryByText('Сохранить как свой продукт')).toBeNull();
   });
 });

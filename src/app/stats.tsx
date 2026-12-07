@@ -24,6 +24,7 @@ import {
   eatingWindow,
   fillPeriod,
   periodRange,
+  previousPeriodRange,
   periodValues,
   streak,
   STREAK_WINDOW_DAYS,
@@ -80,6 +81,13 @@ function Stats({ profile }: { profile: Profile }) {
   const totals = useDailyTotals(from, to);
   const days = fillPeriod(totals.data ?? [], today, period);
   const summary = summarize(days, today);
+  const before = previousPeriodRange(today, period);
+  const previousTotals = useDailyTotals(before.from, before.to);
+  // Hidden while the old period's numbers stand in, so they never show under the new label.
+  const previous =
+    previousTotals.isSuccess && !previousTotals.isPlaceholderData
+      ? summarize(previousTotals.data, today)
+      : null;
 
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
@@ -94,7 +102,13 @@ function Stats({ profile }: { profile: Profile }) {
         <ActivityIndicator style={styles.spinner} />
       ) : (
         <>
-          <Average profile={profile} summary={summary} total={days.length} />
+          <Average
+            profile={profile}
+            summary={summary}
+            previous={previous}
+            period={period}
+            total={days.length}
+          />
           <EnergySharesCard profile={profile} summary={summary} today={today} />
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
@@ -136,16 +150,23 @@ function Stats({ profile }: { profile: Profile }) {
 function Average({
   profile,
   summary,
+  previous,
+  period,
   total,
 }: {
   profile: Profile;
   summary: PeriodSummary;
+  /** The same number of days before the period, to compare with; null while loading. */
+  previous: PeriodSummary | null;
+  period: Period;
   total: number;
 }) {
   const { t } = useTranslation();
   const c = useColors();
   const { average } = summary;
   const diff = average ? Math.round(average.kcal - profile.targetKcal) : 0;
+  const before = previous?.average;
+  const change = average && before ? Math.round(average.kcal) - Math.round(before.kcal) : 0;
 
   return (
     <Card>
@@ -164,6 +185,20 @@ function Average({
                   kcal: formatNum(Math.abs(diff)),
                 })}
           </AppText>
+          {before ? (
+            <AppText variant="muted" testID="previous-period">
+              {t('stats.previous', {
+                period: t(`stats.periods.${period}`),
+                kcal: formatNum(before.kcal),
+                change:
+                  change === 0
+                    ? t('stats.previousSame')
+                    : t(change < 0 ? 'stats.previousLess' : 'stats.previousMore', {
+                        kcal: formatNum(Math.abs(change)),
+                      }),
+              })}
+            </AppText>
+          ) : null}
           <View style={styles.macros}>
             <MacroProgress
               label={t('diary.macros.protein')}

@@ -1,8 +1,9 @@
-import { and, asc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 
 import { dayNotes, type DayNote } from '@/db/schema';
 import { newId, nowIso } from '@/lib/id';
 import type { LocalDate } from '@/lib/local-date';
+import { normalizeSearch } from '@/lib/search';
 
 import type { Db } from './types';
 
@@ -65,4 +66,32 @@ export async function listNotesBetween(
     )
     .orderBy(asc(dayNotes.localDate))
     .all();
+}
+
+/** Most notes a diary search shows; a longer list means the query should be narrower. */
+export const NOTE_SEARCH_LIMIT = 50;
+
+/**
+ * Notes with every word of the query, newest day first. Matched in JS on `normalizeSearch`,
+ * since SQLite's LIKE only folds ASCII and notes have no normalized column.
+ */
+export async function searchNotes(
+  db: Db,
+  userId: string,
+  query: string,
+  limit = NOTE_SEARCH_LIMIT,
+): Promise<{ notes: DayNote[]; more: boolean }> {
+  const words = normalizeSearch(query).split(' ').filter(Boolean);
+  if (words.length === 0) return { notes: [], more: false };
+  const all = await db
+    .select()
+    .from(dayNotes)
+    .where(and(eq(dayNotes.userId, userId), isNull(dayNotes.deletedAt)))
+    .orderBy(desc(dayNotes.localDate))
+    .all();
+  const found = all.filter((note) => {
+    const text = normalizeSearch(note.text);
+    return words.every((word) => text.includes(word));
+  });
+  return { notes: found.slice(0, limit), more: found.length > limit };
 }

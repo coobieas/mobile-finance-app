@@ -494,6 +494,49 @@ describe('FoodEditScreen', () => {
     });
   });
 
+  it('makes a food from a diary entry and links the entry to it', async () => {
+    const entry = await addEntry(db, {
+      userId: TEST_USER,
+      localDate: '2026-12-03',
+      eatenAt: '2026-12-03T12:00:00.000Z',
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Плов домашний',
+      grams: 350,
+      kcal: 455,
+      protein: 14,
+      fat: 15.8,
+      carbs: 63,
+      method: 'photo',
+    });
+    params.mockReturnValue({ fromEntry: entry.id });
+    await renderWithApp(<FoodEditScreen />, db);
+
+    expect((await screen.findByLabelText('Название')).props.value).toBe('Плов домашний');
+    expect(screen.getByLabelText('Калории, ккал').props.value).toBe('130');
+    expect(screen.getByLabelText('Жиры, г').props.value).toBe('4,5');
+    expect(screen.getByLabelText('Название порции').props.value).toBe('Порция');
+    expect(screen.getByLabelText('Граммы').props.value).toBe('350');
+    expect(screen.getByTestId('entry-basis-note')).toHaveTextContent(
+      'Числа пересчитаны на 100 г из записи в дневнике: 350 г — 455 ккал. Проверьте их перед сохранением.',
+    );
+    await fireEvent.press(screen.getByText('Сохранить продукт'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const [food] = await searchUserFoods(db, TEST_USER, 'плов');
+    expect(food).toMatchObject({ name: 'Плов домашний', kcal100: 130, source: 'user' });
+    expect(await listPortions(db, food.id)).toMatchObject([{ label: 'Порция', grams: 350 }]);
+    const [saved] = await listEntriesByDate(db, TEST_USER, '2026-12-03');
+    // The entry keeps its numbers and now belongs to the food.
+    expect(saved).toMatchObject({ foodRef: `food:${food.id}`, kcal: 455, grams: 350 });
+  });
+
+  it('says so when the entry to make a food from is gone', async () => {
+    params.mockReturnValue({ fromEntry: 'missing' });
+    await renderWithApp(<FoodEditScreen />, db);
+    expect(await screen.findByText('Запись не найдена или уже удалена.')).toBeTruthy();
+  });
+
   it('rejects impossible numbers', async () => {
     params.mockReturnValue({});
     await renderWithApp(<FoodEditScreen />, db);

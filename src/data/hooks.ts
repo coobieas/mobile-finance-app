@@ -28,7 +28,7 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
-import { getNote, listNotesBetween, setNote } from '@/repositories/notes';
+import { getNote, listNotesBetween, searchNotes, setNote } from '@/repositories/notes';
 import {
   deleteFast,
   endFast,
@@ -61,7 +61,7 @@ import {
 } from '@/repositories/water';
 import { eatenAtFor } from '@/features/entry/model';
 import { detailsFromFood, type FoodDetails } from '@/features/food/model';
-import { parseFoodRef, type FoodRef } from '@/lib/food-ref';
+import { parseFoodRef, userFoodRef, type FoodRef } from '@/lib/food-ref';
 import type { LocalDate } from '@/lib/local-date';
 import { exportBackup, restoreBackup } from '@/repositories/backup';
 import {
@@ -87,6 +87,7 @@ import {
   getFood,
   getUserFoodByBarcode,
   listPortions,
+  listUserFoods,
   saveOffProduct,
   searchUserFoods,
   updateFood,
@@ -155,6 +156,8 @@ export const queryKeys = {
   backupState: (userId: string) => ['diary', userId, 'backup'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
   foodSearch: (userId: string, query: string) => ['foods', userId, 'search', query] as const,
+  /** Under the foods key, so saving or deleting a food refreshes the list. */
+  userFoods: (userId: string) => ['foods', userId, 'all'] as const,
   foodAll: ['food'] as const,
   food: (ref: string) => ['food', ref] as const,
   offSearch: (query: string) => ['off', 'search', query] as const,
@@ -169,6 +172,10 @@ export const queryKeys = {
   measurements: (userId: string) => ['measurements', userId] as const,
   notes: (userId: string) => ['notes', userId] as const,
   note: (userId: string, date: LocalDate) => ['notes', userId, date] as const,
+  /** Under the notes key, so editing a note refreshes the results. */
+  noteSearch: (userId: string, query: string) => ['notes', userId, 'search', query] as const,
+  notesBetween: (userId: string, from: LocalDate, to: LocalDate) =>
+    ['notes', userId, 'between', from, to] as const,
   fasting: (userId: string) => ['fasting', userId] as const,
   activeFast: (userId: string) => ['fasting', userId, 'active'] as const,
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
@@ -240,6 +247,28 @@ export function useDiarySearch(query: string) {
   return useQuery({
     queryKey: queryKeys.diarySearch(userId, query),
     queryFn: () => searchEntries(db, userId, query),
+    enabled: query.trim() !== '',
+  });
+}
+
+/** Notes of the days from `from` to `to`, oldest first; refreshed when a note changes. */
+export function useNotesBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.notesBetween(userId, from, to),
+    queryFn: () => listNotesBetween(db, userId, from, to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Day notes with every word of the query, newest first; runs only for a non-empty query. */
+export function useNoteSearch(query: string) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.noteSearch(userId, query),
+    queryFn: () => searchNotes(db, userId, query),
     enabled: query.trim() !== '',
   });
 }
@@ -367,6 +396,16 @@ export function useEntriesBetween(from: LocalDate, to: LocalDate) {
   });
 }
 
+/** All the person's foods by name, for the "Мои продукты" screen. */
+export function useUserFoods() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.userFoods(userId),
+    queryFn: () => listUserFoods(db, userId),
+  });
+}
+
 export function useFoodSearch(query: string) {
   const db = useDb();
   const userId = useUserId();
@@ -416,23 +455,34 @@ export function useSaveFood() {
       id,
       food,
       portions,
+      fromEntryId,
     }: {
       id?: string;
       food: FoodInput;
       portions: PortionInput[];
+      /** A new food made from this diary entry, which then refers to it. */
+      fromEntryId?: string;
     }) => {
       if (id) {
         await updateFood(db, id, food, portions);
         await refreshRecipesUsing(db, id);
         return id;
       }
-      return (await createFood(db, userId, food, portions)).id;
+      const created = await createFood(db, userId, food, portions);
+      if (fromEntryId) await updateEntry(db, fromEntryId, { foodRef: userFoodRef(created.id) });
+      return created.id;
     },
     // Every food's details: recipes made with this food were recounted too.
-    onSuccess: () =>
+    onSuccess: (_id, { fromEntryId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.foodsAll(userId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.foodAll }),
+        ...(fromEntryId
+          ? [
+              queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+              queryClient.invalidateQueries({ queryKey: queryKeys.entry(fromEntryId) }),
+            ]
+          : []),
       ]),
   });
 }

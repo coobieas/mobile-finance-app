@@ -55,6 +55,8 @@ describe('ProfileScreen', () => {
 
     await fireEvent.press(screen.getByText('Изменить данные и норму'));
     expect(router.push).toHaveBeenCalledWith('/onboarding');
+    await fireEvent.press(screen.getByText('Мои продукты и рецепты'));
+    expect(router.push).toHaveBeenCalledWith('/foods');
   });
 
   it('explains how the norm is counted, and not for a norm set by hand', async () => {
