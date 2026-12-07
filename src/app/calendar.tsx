@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useDailyTotals } from '@/data/hooks';
 import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/features/calendar/model';
+import { summarize } from '@/features/stats/model';
 import { formatDay, formatNum, weekdayName } from '@/lib/format';
 import { isLocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
@@ -32,6 +33,11 @@ export default function CalendarScreen() {
   const { first, last } = monthRange(month);
   const totals = useDailyTotals(first, last);
   const kcalByDay = new Map((totals.data ?? []).map((d) => [d.localDate, d.kcal]));
+  // Like the stats average: finished days with entries, so today and later days stay out.
+  const summary = summarize(
+    (totals.data ?? []).filter((d) => d.localDate <= today),
+    today,
+  );
   const pick = (day: string) => {
     setDate(day);
     router.back();
@@ -107,6 +113,18 @@ export default function CalendarScreen() {
           </View>
         ))}
       </Card>
+      {totals.isSuccess ? (
+        <AppText testID="month-summary">
+          {summary.loggedDays === 0
+            ? t('calendar.summaryNone')
+            : summary.average
+              ? t('calendar.summary', {
+                  days: summary.loggedDays,
+                  kcal: formatNum(summary.average.kcal),
+                })
+              : t('calendar.summaryDays', { days: summary.loggedDays })}
+        </AppText>
+      ) : null}
       <AppText variant="caption">{t('calendar.hint')}</AppText>
       <Button title={t('calendar.today')} variant="secondary" onPress={() => pick(today)} />
     </ScrollView>
