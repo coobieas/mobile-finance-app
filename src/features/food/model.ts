@@ -53,6 +53,44 @@ export function nutritionFor(details: FoodDetails, grams: number): Nutrients {
   return forGrams(details.per100, grams);
 }
 
+/** Most portions in one entry; more is surely a typo (the weight limit is 5 kg anyway). */
+export const PORTION_COUNT_MAX = 50;
+
+/** Counts of a portion the form steps through: halves below one, then whole numbers. */
+const HALF = 0.5;
+
+/**
+ * The portion that `grams` is a whole or half number of (2 × "1 шт." for 120 g), so the
+ * form can show the count; the first fitting portion wins, null when none fits.
+ */
+export function portionCountFor(
+  grams: number,
+  portions: readonly PortionInput[],
+): { index: number; count: number } | null {
+  if (!(grams > 0)) return null;
+  for (const [index, p] of portions.entries()) {
+    if (!(p.grams > 0)) continue;
+    const halves = (grams / p.grams) * 2;
+    const rounded = Math.round(halves);
+    if (rounded >= 1 && Math.abs(halves - rounded) < 1e-6 && rounded * HALF <= PORTION_COUNT_MAX) {
+      return { index, count: rounded * HALF };
+    }
+  }
+  return null;
+}
+
+/** Next count for the − / + buttons: ½ below one, then whole numbers up to the maximum. */
+export function stepPortionCount(count: number | null, direction: 1 | -1): number {
+  const c = count != null && count > 0 ? count : 1;
+  if (direction > 0) return c < 1 ? 1 : Math.min(PORTION_COUNT_MAX, Math.floor(c + 1e-9) + 1);
+  return c <= 1 ? HALF : Math.ceil(c - 1e-9) - 1;
+}
+
+/** Weight of `count` portions, to a tenth of a gram like the weight field. */
+export function gramsForCount(count: number, portionGrams: number): number {
+  return Math.round(count * portionGrams * 10) / 10;
+}
+
 /** Display name for the diary: "Гречка, Мистраль". */
 export function entryName(details: Pick<FoodDetails, 'name' | 'brand'>): string {
   return details.brand ? `${details.name}, ${details.brand}` : details.name;

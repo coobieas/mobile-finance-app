@@ -4,6 +4,10 @@ import {
   emptyFoodDraft,
   entryName,
   foodMacroMismatch,
+  gramsForCount,
+  PORTION_COUNT_MAX,
+  portionCountFor,
+  stepPortionCount,
   validateFood,
   type FoodDetails,
 } from '@/features/food/model';
@@ -29,6 +33,58 @@ describe('food details helpers', () => {
   it('adds the brand to the diary name', () => {
     expect(entryName(details)).toBe('Творог, Простоквашино');
     expect(entryName({ name: 'Творог', brand: null })).toBe('Творог');
+  });
+});
+
+describe('portion count', () => {
+  const portions = [
+    { label: '1 шт.', grams: 60 },
+    { label: 'Пачка', grams: 200 },
+  ];
+
+  it('finds the first portion the weight is a whole or half number of', () => {
+    expect(portionCountFor(60, portions)).toEqual({ index: 0, count: 1 });
+    expect(portionCountFor(180, portions)).toEqual({ index: 0, count: 3 });
+    expect(portionCountFor(30, portions)).toEqual({ index: 0, count: 0.5 });
+    expect(portionCountFor(150, portions)).toEqual({ index: 0, count: 2.5 });
+    // 100 g is half a pack, but not a whole or half number of pieces.
+    expect(portionCountFor(100, portions)).toEqual({ index: 1, count: 0.5 });
+  });
+
+  it('finds none for other weights, tiny counts or broken portions', () => {
+    expect(portionCountFor(75, portions)).toBeNull();
+    expect(portionCountFor(0, portions)).toBeNull();
+    expect(portionCountFor(15, portions)).toBeNull(); // a quarter piece
+    expect(portionCountFor(60 * (PORTION_COUNT_MAX + 1), portions)).toBeNull();
+    expect(portionCountFor(60, [{ label: 'Пусто', grams: 0 }])).toBeNull();
+    expect(portionCountFor(60, [])).toBeNull();
+  });
+
+  it('copes with weights that are not exact in binary', () => {
+    expect(portionCountFor(0.3, [{ label: 'Щепотка', grams: 0.1 }])).toEqual({
+      index: 0,
+      count: 3,
+    });
+  });
+
+  it('steps by halves below one and by whole numbers above', () => {
+    expect(stepPortionCount(1, 1)).toBe(2);
+    expect(stepPortionCount(1, -1)).toBe(0.5);
+    expect(stepPortionCount(0.5, -1)).toBe(0.5);
+    expect(stepPortionCount(0.5, 1)).toBe(1);
+    expect(stepPortionCount(2.5, 1)).toBe(3);
+    expect(stepPortionCount(2.5, -1)).toBe(2);
+    expect(stepPortionCount(1.25, -1)).toBe(1);
+    expect(stepPortionCount(PORTION_COUNT_MAX, 1)).toBe(PORTION_COUNT_MAX);
+    // An empty or broken field counts as one portion.
+    expect(stepPortionCount(null, 1)).toBe(2);
+    expect(stepPortionCount(0, -1)).toBe(0.5);
+  });
+
+  it('weighs a count of portions to a tenth of a gram', () => {
+    expect(gramsForCount(3, 60)).toBe(180);
+    expect(gramsForCount(0.5, 33.3)).toBe(16.7);
+    expect(gramsForCount(1.25, 60)).toBe(75);
   });
 });
 
