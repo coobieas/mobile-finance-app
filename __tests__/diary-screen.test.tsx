@@ -1,5 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { Alert } from 'react-native';
 
 import DiaryScreen from '@/app/index';
 import type { Meal } from '@/db/schema';
@@ -223,5 +224,77 @@ describe('undo after deleting an entry', () => {
     );
     expect(screen.queryByText('Запись «Сырники» удалена.')).toBeNull();
     expect(await getEntry(db, gone.id)).toBeNull();
+  });
+});
+
+describe('adding a whole past day to today', () => {
+  it('copies every entry of the day into the same meals of today after asking', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    const before = addDays(today, -3);
+    await entry(before, 'Овсянка', 300, 'breakfast');
+    await entry(before, 'Суп', 250, 'lunch');
+    await entry(before, 'Кефир', 120, 'snack');
+    const alert = jest.spyOn(Alert, 'alert');
+    try {
+      await renderWithApp(<DiaryScreen />, db);
+      for (let i = 0; i < 3; i++) {
+        await fireEvent.press(await screen.findByRole('button', { name: 'Предыдущий день' }));
+      }
+
+      await fireEvent.press(
+        await screen.findByRole('button', {
+          name: 'Добавить все записи этого дня в сегодня, всего 670 ккал',
+        }),
+      );
+      expect(alert).toHaveBeenCalledWith(
+        'Добавить весь день в сегодня?',
+        'Все записи этого дня, всего 670 ккал, добавятся в сегодняшний дневник в те же приёмы пищи.',
+        [
+          expect.objectContaining({ style: 'cancel' }),
+          expect.objectContaining({ text: 'Добавить' }),
+        ],
+      );
+      const buttons = alert.mock.calls[0]![2]!;
+      buttons[1]!.onPress!();
+
+      // null stands for "today", which keeps following the clock.
+      await waitFor(() => expect(useSession.getState().selectedDate).toBeNull());
+      const copied = await listEntriesByDate(db, TEST_USER, today);
+      expect(copied.map((e) => [e.meal, e.name, e.kcal])).toEqual(
+        expect.arrayContaining([
+          ['breakfast', 'Овсянка', 300],
+          ['lunch', 'Суп', 250],
+          ['snack', 'Кефир', 120],
+        ]),
+      );
+      expect(copied).toHaveLength(3);
+      expect(await listEntriesByDate(db, TEST_USER, before)).toHaveLength(3);
+      expect(await screen.findByText('Кефир')).toBeTruthy();
+      // Today is open now, and today is never offered for repeating.
+      expect(screen.queryByText(/Добавить весь день в сегодня/)).toBeNull();
+    } finally {
+      alert.mockRestore();
+    }
+  });
+
+  it('adds nothing when the question is cancelled, and is not offered on an empty day', async () => {
+    await seedProfile();
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 'Творог', 240);
+    const alert = jest.spyOn(Alert, 'alert');
+    try {
+      await renderWithApp(<DiaryScreen />, db);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Предыдущий день' }));
+      await fireEvent.press(await screen.findByText('Добавить весь день в сегодня · 240 ккал'));
+      alert.mock.calls[0]![2]![0]!.onPress?.();
+      expect(await listEntriesByDate(db, TEST_USER, today)).toEqual([]);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Предыдущий день' }));
+      expect(await screen.findByText('Завтрак')).toBeTruthy();
+      expect(screen.queryByText(/Добавить весь день в сегодня/)).toBeNull();
+    } finally {
+      alert.mockRestore();
+    }
   });
 });
