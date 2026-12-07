@@ -81,6 +81,15 @@ export function formatShortDay(date: LocalDate, locale: string): string {
   return `${day}, ${weekday}`;
 }
 
+/**
+ * Name of a day of the week (JavaScript getDay() number) in the given locale: "пн" or
+ * "понедельник". 1 January 2024 was a Monday, so its week supplies the dates.
+ */
+export function weekdayName(weekday: number, locale: string, width: 'short' | 'long'): string {
+  const date = new Date(2024, 0, weekday === 0 ? 7 : weekday, 12);
+  return new Intl.DateTimeFormat(locale, { weekday: width }).format(date);
+}
+
 /** Meal that most people would log at this time of day. */
 export function defaultMealFor(date: Date): Meal {
   const h = date.getHours();
