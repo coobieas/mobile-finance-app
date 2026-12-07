@@ -22,7 +22,9 @@ import {
   mealShares,
   summarize,
   topFoods,
+  weekBudget,
   weekdayAverages,
+  weekStart,
   weightChart,
   type Period,
   type PeriodSummary,
@@ -30,7 +32,7 @@ import {
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
-import { formatNum, formatShortDay, relativeDay, weekdayName } from '@/lib/format';
+import { formatDayMonth, formatNum, formatShortDay, relativeDay, weekdayName } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
 import { useToday } from '@/lib/use-today';
@@ -64,6 +66,7 @@ function Stats({ profile }: { profile: Profile }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container} contentInsetAdjustmentBehavior="automatic">
+      <WeekCard profile={profile} today={today} />
       <Segmented
         options={periodValues.map((value) => ({ value, label: t(`stats.periods.${value}`) }))}
         value={period}
@@ -164,6 +167,45 @@ function Average({
       <AppText variant="caption">
         {t('stats.loggedDays', { logged: summary.loggedDays, total })}
       </AppText>
+    </Card>
+  );
+}
+
+/**
+ * This calendar week's calories so far against seven days of the norm, apart from the period
+ * switch, for people who balance a big day with lighter ones. Hidden until the week has an
+ * entry.
+ */
+function WeekCard({ profile, today }: { profile: Profile; today: LocalDate }) {
+  const { t, i18n } = useTranslation();
+  const totals = useDailyTotals(weekStart(today), today);
+  if (!totals.data?.some((d) => d.entries > 0)) return null;
+  const week = weekBudget(totals.data, today, profile.targetKcal);
+  const left = Math.round(week.budget - week.eaten);
+  const from = formatDayMonth(week.from, today, i18n.language);
+  const to = formatDayMonth(week.to, today, i18n.language);
+  const eaten = formatNum(week.eaten);
+  const budget = formatNum(week.budget);
+
+  return (
+    <Card>
+      <View accessible accessibilityLabel={t('stats.week.label', { from, to, eaten, budget })}>
+        <AppText variant="caption">{t('stats.week.title')}</AppText>
+        <AppText variant="heading">{t('stats.week.eaten', { eaten, budget })}</AppText>
+        <AppText variant="caption">{t('stats.week.range', { from, to })}</AppText>
+      </View>
+      <ProgressBar value={week.eaten} max={week.budget} />
+      <AppText>
+        {left > 0
+          ? t('stats.week.left', { kcal: formatNum(left) })
+          : left < 0
+            ? t('stats.week.over', { kcal: formatNum(-left) })
+            : t('stats.week.exact')}
+      </AppText>
+      {week.emptyDays > 0 ? (
+        <AppText variant="caption">{t('stats.week.empty', { n: week.emptyDays })}</AppText>
+      ) : null}
+      <AppText variant="caption">{t('stats.week.hint')}</AppText>
     </Card>
   );
 }

@@ -10,7 +10,9 @@ import {
   summarize,
   topFoods,
   weightChart,
+  weekBudget,
   weekdayAverages,
+  weekStart,
 } from '@/features/stats/model';
 import { formatShortDay, weekdayName } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
@@ -312,5 +314,36 @@ describe('weekdayAverages', () => {
   it('names the days in Russian', () => {
     expect(weekdayName(1, 'ru', 'short')).toBe('пн');
     expect(weekdayName(0, 'ru', 'long')).toBe('воскресенье');
+  });
+});
+
+describe('this week', () => {
+  const day = (localDate: string, kcal: number, entries = 1) => ({
+    localDate,
+    kcal,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+    entries,
+  });
+
+  it('starts on Monday', () => {
+    expect(weekStart('2026-12-07')).toBe('2026-12-07'); // Monday
+    expect(weekStart('2026-12-09')).toBe('2026-12-07');
+    expect(weekStart('2026-12-13')).toBe('2026-12-07'); // Sunday
+    expect(weekStart('2027-01-01')).toBe('2026-12-28'); // across the new year
+  });
+
+  it('adds up Monday to today against seven days of the norm', () => {
+    const totals = [day('2026-12-06', 3000), day('2026-12-07', 2100), day('2026-12-09', 450)];
+    expect(weekBudget(totals, '2026-12-09', 2000)).toEqual({
+      from: '2026-12-07',
+      to: '2026-12-13',
+      eaten: 2550,
+      budget: 14000,
+      // Tuesday has no entries; today does not count as empty while it goes on.
+      emptyDays: 1,
+    });
+    expect(weekBudget([], '2026-12-07', 1800)).toMatchObject({ eaten: 0, emptyDays: 0 });
   });
 });
