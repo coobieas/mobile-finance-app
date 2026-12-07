@@ -96,6 +96,64 @@ describe('StatsScreen', () => {
     expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
   });
 
+  describe('this week', () => {
+    beforeEach(() => {
+      // Only the clock is fake: Wednesday, 9 December 2026, noon.
+      jest.useFakeTimers({
+        now: new Date(2026, 11, 9, 12, 0),
+        doNotFake: [
+          'hrtime',
+          'nextTick',
+          'performance',
+          'queueMicrotask',
+          'requestAnimationFrame',
+          'cancelAnimationFrame',
+          'requestIdleCallback',
+          'cancelIdleCallback',
+          'setImmediate',
+          'clearImmediate',
+          'setInterval',
+          'clearInterval',
+          'setTimeout',
+          'clearTimeout',
+        ],
+      });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('adds up the week from Monday against seven days of the norm', async () => {
+      await entry('2026-12-06', 3000); // last Sunday: another week
+      await entry('2026-12-07', 2100);
+      await entry('2026-12-09', 450);
+      await renderWithApp(<StatsScreen />, db);
+
+      expect(
+        await screen.findByLabelText(
+          'Эта неделя, с 7 декабря по 13 декабря: съедено 2550 из 14000 ккал',
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('До конца недели в пределах нормы осталось 11450 ккал.'),
+      ).toBeTruthy();
+      expect(screen.getByText(/^Дней без записей на этой неделе: 1\./)).toBeTruthy();
+    });
+
+    it('says when the week is over the norm, and is hidden for an empty week', async () => {
+      await entry('2026-12-04', 2000);
+      const empty = await renderWithApp(<StatsScreen />, db);
+      expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+      expect(screen.queryByText('Эта неделя')).toBeNull();
+      await empty.unmount();
+
+      for (const date of ['2026-12-07', '2026-12-08', '2026-12-09']) await entry(date, 5000);
+      await renderWithApp(<StatsScreen />, db);
+      expect(await screen.findByText('Недельная норма превышена на 1000 ккал.')).toBeTruthy();
+      expect(screen.queryByText(/Дней без записей на этой неделе/)).toBeNull();
+    });
+  });
+
   it('shows where the calories come from, against EFSA ranges', async () => {
     const today = toLocalDate();
     await entry(addDays(today, -1), 1650);

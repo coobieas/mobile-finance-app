@@ -288,3 +288,35 @@ export function weekdayAverages(days: DayTotals[], today: LocalDate): WeekdayAve
       : { weekday, kcal: null, days: 0 };
   });
 }
+
+/** Monday of the week that holds `date`: weeks start on Monday, as in Russia. */
+export function weekStart(date: LocalDate): LocalDate {
+  const weekday = fromLocalDate(date).getDay(); // 0 = Sunday
+  return addDays(date, -((weekday + 6) % 7));
+}
+
+export interface WeekBudget {
+  /** Monday and Sunday of this week. */
+  from: LocalDate;
+  to: LocalDate;
+  /** Calories logged from Monday to today, today included. */
+  eaten: number;
+  /** The daily norm times seven. */
+  budget: number;
+  /** Days of the week before today without entries; they count as 0 kcal. */
+  emptyDays: number;
+}
+
+/** This week's calories so far against seven days of the norm. */
+export function weekBudget(totals: DayTotals[], today: LocalDate, targetKcal: number): WeekBudget {
+  const from = weekStart(today);
+  const inWeek = totals.filter((d) => d.localDate >= from && d.localDate <= today);
+  const loggedBefore = inWeek.filter((d) => d.entries > 0 && d.localDate < today).length;
+  return {
+    from,
+    to: addDays(from, 6),
+    eaten: inWeek.reduce((sum, d) => sum + d.kcal, 0),
+    budget: targetKcal * 7,
+    emptyDays: daysBetween(from, today) - loggedBefore,
+  };
+}
