@@ -20,10 +20,11 @@ import {
   withChanges,
 } from '@/features/profile/model';
 import { ThemeChoice } from '@/features/appearance/ThemeChoice';
+import { DayStepper } from '@/features/entry/DayStepper';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { WeightTrendText } from '@/features/profile/WeightTrendText';
-import { formatDay, formatNum, numToInput, parseNumber } from '@/lib/format';
-import { toLocalDate } from '@/lib/local-date';
+import { formatDay, formatDayMonth, formatNum, numToInput, parseNumber } from '@/lib/format';
+import { addDays, toLocalDate, type LocalDate } from '@/lib/local-date';
 import { Field } from '@/ui/form';
 import { SectionTitle } from '@/ui/list';
 import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
@@ -59,6 +60,9 @@ function ProfileView({
   const latest = weights[0] ?? null;
   const [input, setInput] = useState(() => numToInput(latest?.weightKg));
   const [notice, setNotice] = useState<string | null>(null);
+  // null: today. A forgotten weighing can be logged for an earlier day.
+  const [day, setDay] = useState<LocalDate | null>(null);
+  const logDay = day ?? today;
   const [showError, setShowError] = useState(false);
 
   const kg = parseNumber(input);
@@ -73,14 +77,19 @@ function ProfileView({
       return;
     }
     setShowError(false);
-    log.mutate(kg, {
-      onSuccess: ({ newKcal }) =>
-        setNotice(
-          newKcal != null
-            ? t('profile.recalculated', { kcal: formatNum(newKcal) })
-            : t('profile.logged'),
-        ),
-    });
+    log.mutate(
+      { weightKg: kg, date: logDay },
+      {
+        onSuccess: ({ newKcal }) =>
+          setNotice(
+            newKcal != null
+              ? t('profile.recalculated', { kcal: formatNum(newKcal) })
+              : logDay === today
+                ? t('profile.logged')
+                : t('profile.loggedDay', { date: formatDayMonth(logDay, today, i18n.language) }),
+          ),
+      },
+    );
   };
 
   const confirmDelete = (w: WeightLog) =>
@@ -160,9 +169,24 @@ function ProfileView({
         ) : (
           <AppText variant="muted">{t('profile.noWeight')}</AppText>
         )}
+        {day ? (
+          <DayStepper
+            bare
+            value={day}
+            today={today}
+            max={today}
+            onChange={(next) => {
+              setDay(next);
+              setNotice(null);
+            }}
+            title={t('profile.weightDay')}
+            labelFor={(value) => t('profile.weightDayLabel', { day: value })}
+            testID="weight-day"
+          />
+        ) : null}
         <View style={styles.logRow}>
           <Field
-            label={t('profile.newWeight')}
+            label={logDay === today ? t('profile.newWeight') : t('profile.newWeightDay')}
             value={input}
             onChangeText={(v) => {
               setInput(v);
@@ -179,6 +203,17 @@ function ProfileView({
             style={styles.logButton}
           />
         </View>
+        {day ? null : (
+          <Button
+            variant="ghost"
+            title={t('profile.otherDay')}
+            onPress={() => {
+              setDay(addDays(today, -1));
+              setNotice(null);
+            }}
+            style={styles.start}
+          />
+        )}
         {notice ? <AppText style={{ color: c.primary }}>{notice}</AppText> : null}
         {log.isError || remove.isError ? (
           <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
