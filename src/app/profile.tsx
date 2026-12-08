@@ -72,7 +72,7 @@ function ProfileView({
   const valid =
     kg != null && validateBody({ ageYears: 30, heightCm: 170, weightKg: kg }).length === 0;
   const total = totalChange(latest, first);
-  const goal = weightGoalProgress(profile, latest?.weightKg ?? null);
+  const goal = weightGoalProgress(profile, latest?.weightKg ?? null, first?.weightKg ?? null);
   const bmi = profileBmi(profile, latest?.weightKg ?? null, today);
 
   const submit = () => {
