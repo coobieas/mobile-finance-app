@@ -80,6 +80,8 @@ describe('weightGoalProgress', () => {
       targetKg: 65,
       remainingKg: 4.6,
       reached: false,
+      donePercent: null,
+      startKg: null,
     });
     expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 75 }, 72)).toMatchObject({
       remainingKg: 3,
@@ -88,13 +90,50 @@ describe('weightGoalProgress', () => {
   });
 
   it('says the target is reached once it is passed', () => {
-    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, 64.2)).toEqual({
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 65 }, 64.2, 80)).toEqual({
       targetKg: 65,
       remainingKg: 0,
       reached: true,
+      donePercent: null,
+      startKg: null,
     });
     expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 75 }, 75)).toMatchObject({
       reached: true,
+    });
+  });
+
+  it('counts the share of the way from the first weighing, rounded down', () => {
+    // 80 → 70: 4 kg of 10 lost.
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 70 }, 76, 80)).toMatchObject({
+      donePercent: 40,
+      startKg: 80,
+    });
+    // 60 → 66: 2,99 of 6 kg gained is 49 %, not 50 %.
+    expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 66 }, 62.99, 60)).toMatchObject({
+      donePercent: 49,
+    });
+    // Just short of the target is 99 %, never 100 % before it is reached.
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 70 }, 70.04, 80)).toMatchObject({
+      remainingKg: 0,
+      reached: true,
+      donePercent: null,
+    });
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 70 }, 70.1, 80)).toMatchObject({
+      donePercent: 99,
+    });
+  });
+
+  it('counts 0 when the weight went the other way, and nothing from a start past the target', () => {
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 70 }, 81, 80)).toMatchObject({
+      donePercent: 0,
+    });
+    // Gaining to 75 kg from a first weighing of 76 kg: the start was already past the target.
+    expect(weightGoalProgress({ goal: 'gain', targetWeightKg: 75 }, 72, 76)).toMatchObject({
+      donePercent: null,
+      startKg: null,
+    });
+    expect(weightGoalProgress({ goal: 'lose', targetWeightKg: 70 }, 76, null)).toMatchObject({
+      donePercent: null,
     });
   });
 

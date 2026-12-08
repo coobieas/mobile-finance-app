@@ -63,16 +63,41 @@ export interface WeightGoalProgress {
   /** Kilograms still to lose or gain; 0 once the target is reached. */
   remainingKg: number;
   reached: boolean;
+  /**
+   * The share of the way from the first weighing to the target already covered, in whole
+   * percent rounded down (0–99 until the target is reached), or null without a start weight
+   * or when the start was not on the far side of the target.
+   */
+  donePercent: number | null;
+  /** The first weighing the share is counted from. */
+  startKg: number | null;
 }
 
-/** How far the current weight is from the target, in the direction of the goal. */
+/**
+ * How far the current weight is from the target, in the direction of the goal, and with the
+ * first weighing (`startKg`) how much of the way is behind.
+ */
 export function weightGoalProgress(
   profile: Pick<Profile, 'goal' | 'targetWeightKg'>,
   currentKg: number | null,
+  startKg: number | null = null,
 ): WeightGoalProgress | null {
   const targetKg = profile.targetWeightKg;
   if (targetKg == null || currentKg == null || profile.goal === 'maintain') return null;
-  const left = profile.goal === 'lose' ? currentKg - targetKg : targetKg - currentKg;
+  const sign = profile.goal === 'lose' ? 1 : -1;
+  const left = sign * (currentKg - targetKg);
   const remainingKg = Math.max(0, Math.round(left * 10) / 10);
-  return { targetKg, remainingKg, reached: remainingKg === 0 };
+  const reached = remainingKg === 0;
+  const way = startKg == null ? 0 : sign * (startKg - targetKg);
+  const donePercent =
+    startKg == null || way <= 0 || reached
+      ? null
+      : Math.min(99, Math.max(0, Math.floor(((sign * (startKg - currentKg)) / way) * 100)));
+  return {
+    targetKg,
+    remainingKg,
+    reached,
+    donePercent,
+    startKg: donePercent == null ? null : startKg,
+  };
 }
