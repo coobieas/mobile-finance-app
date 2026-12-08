@@ -569,4 +569,43 @@ describe('FoodEditScreen', () => {
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
     expect(await getFood(db, food.id)).toBeNull();
   });
+
+  it('saves a variant of a food as a new one and leaves the original alone', async () => {
+    const food = await createFood(db, TEST_USER, { ...buckwheat, name: 'Йогурт 1,5%' }, [
+      { label: 'Стакан', grams: 250 },
+    ]);
+    params.mockReturnValue({ id: food.id });
+    await renderWithApp(<FoodEditScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Калории, ккал'), '75');
+    // Same name: asks for another one instead of making a twin.
+    await fireEvent.press(screen.getByText('Сохранить как новый продукт'));
+    expect(
+      screen.getAllByText('Чтобы различать продукты, измените название или производителя.'),
+    ).toHaveLength(2);
+    expect(router.back).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText('Название'), 'Йогурт 2,5%');
+    expect(screen.queryByText(/Чтобы различать продукты/)).toBeNull();
+    await fireEvent.press(screen.getByText('Сохранить как новый продукт'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+
+    const found = await searchUserFoods(db, TEST_USER, 'йогурт');
+    expect(found.map((f) => [f.name, f.kcal100])).toEqual(
+      expect.arrayContaining([
+        ['Йогурт 1,5%', 110],
+        ['Йогурт 2,5%', 75],
+      ]),
+    );
+    const copy = found.find((f) => f.name === 'Йогурт 2,5%')!;
+    expect(copy.id).not.toBe(food.id);
+    expect(await listPortions(db, copy.id)).toMatchObject([{ label: 'Стакан', grams: 250 }]);
+  });
+
+  it('offers no "save as new" while creating a food', async () => {
+    params.mockReturnValue({});
+    await renderWithApp(<FoodEditScreen />, db);
+    expect(await screen.findByLabelText('Название')).toBeTruthy();
+    expect(screen.queryByText('Сохранить как новый продукт')).toBeNull();
+  });
 });
