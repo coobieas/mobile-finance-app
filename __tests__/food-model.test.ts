@@ -9,6 +9,7 @@ import {
   gramsForCount,
   PORTION_COUNT_MAX,
   portionCountFor,
+  sameFoodName,
   stepPortionCount,
   validateFood,
   type FoodDetails,
@@ -179,5 +180,15 @@ describe('saving an entry as a food', () => {
     expect(canSaveAsFood({ ...entry, grams: null }, false)).toBe(false);
     expect(canSaveAsFood({ ...entry, grams: 0 }, false)).toBe(false);
     expect(canSaveAsFood({ ...entry, method: 'quick' }, false)).toBe(false);
+  });
+});
+
+describe('sameFoodName', () => {
+  it('ignores case, ё and spaces but not the producer', () => {
+    const a = { name: 'Творог  5%', brand: 'Простоквашино' };
+    expect(sameFoodName(a, { name: 'творог 5%', brand: ' простоквашино ' })).toBe(true);
+    expect(sameFoodName({ name: 'Свёкла', brand: '' }, { name: 'свекла', brand: '' })).toBe(true);
+    expect(sameFoodName(a, { name: 'Творог 5%', brand: 'Савушкин' })).toBe(false);
+    expect(sameFoodName(a, { name: 'Творог 9%', brand: 'Простоквашино' })).toBe(false);
   });
 });

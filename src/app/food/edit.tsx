@@ -12,6 +12,7 @@ import {
   emptyFoodDraft,
   foodDraftFromEntry,
   foodMacroMismatch,
+  sameFoodName,
   validateFood,
   type FoodDraft,
   type FoodField,
@@ -83,6 +84,8 @@ function FoodEditor({
   const remove = useDeleteFood();
   const [draft, setDraft] = useState(initial);
   const [showErrors, setShowErrors] = useState(false);
+  // Set when "save as new" was pressed with the name and producer of the food it came from.
+  const [sameName, setSameName] = useState(false);
   // How the last label photo was read, for the note under the numbers it filled in.
   const [label, setLabel] = useState<{ reading: LabelReading; demo: boolean } | null>(null);
   const photo = usePhotoClient();
@@ -93,7 +96,10 @@ function FoodEditor({
   // Opened from search while adding to a meal: continue to the portion screen after saving.
   const addingToMeal = isNew && !!params.meal;
 
-  const set = (patch: Partial<FoodDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<FoodDraft>) => {
+    if ('name' in patch || 'brand' in patch) setSameName(false);
+    setDraft((d) => ({ ...d, ...patch }));
+  };
   const errorFor = (field: FoodField) => {
     const code = showErrors ? result.errors[field] : undefined;
     return code ? t(`food.errors.${code}`) : null;
@@ -134,6 +140,23 @@ function FoodEditor({
     );
   };
 
+  // A variant of an existing food (another fat content, another producer): the form as it is
+  // now becomes a new food, and the one it came from stays as saved.
+  const saveAsNew = () => {
+    if (!result.value) {
+      setShowErrors(true);
+      return;
+    }
+    if (sameFoodName(draft, initial)) {
+      setSameName(true);
+      return;
+    }
+    save.mutate(
+      { food: result.value.food, portions: result.value.portions },
+      { onSuccess: () => router.back() },
+    );
+  };
+
   const confirmDelete = () =>
     Alert.alert(t('food.deleteTitle'), t('food.deleteMessage', { name: initial.name }), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -157,7 +180,7 @@ function FoodEditor({
         placeholder={t('food.namePlaceholder')}
         value={draft.name}
         onChangeText={(name) => set({ name })}
-        error={errorFor('name')}
+        error={errorFor('name') ?? (sameName ? t('food.saveAsNewSameName') : null)}
         autoCapitalize="sentences"
       />
       <Field label={t('food.brand')} value={draft.brand} onChangeText={(brand) => set({ brand })} />
@@ -287,6 +310,20 @@ function FoodEditor({
         onPress={submit}
         loading={save.isPending}
       />
+      {sameName ? (
+        <AppText accessibilityLiveRegion="polite" style={{ color: c.danger }}>
+          {t('food.saveAsNewSameName')}
+        </AppText>
+      ) : null}
+      {isNew ? null : (
+        <Button
+          variant="secondary"
+          title={t('food.saveAsNew')}
+          accessibilityLabel={t('food.saveAsNewLabel')}
+          onPress={saveAsNew}
+          disabled={save.isPending}
+        />
+      )}
       {isNew ? null : (
         <Button
           variant="destructive"
