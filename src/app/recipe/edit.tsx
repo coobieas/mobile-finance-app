@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react
 
 import { useDeleteFood, useFoodSearch, useRecipe, useSaveRecipe } from '@/data/hooks';
 import { forGrams } from '@/domain/nutrition';
+import { sameFoodName } from '@/features/food/model';
 import { ExtrasLine } from '@/features/nutrients/ExtrasLine';
 import {
   draftFromRecipe,
@@ -46,6 +47,8 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
   const remove = useDeleteFood();
   const [draft, setDraft] = useState(initial);
   const [showErrors, setShowErrors] = useState(false);
+  // Set when "save as new" was pressed with the name of the recipe it came from.
+  const [sameName, setSameName] = useState(false);
   const [picking, setPicking] = useState(initial.items.length === 0);
   const [query, setQuery] = useState('');
   const debounced = useDebounced(query.trim(), 200);
@@ -56,7 +59,10 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
   const labels = { serving: t('recipe.portionServing'), whole: t('recipe.portionWhole') };
   const result = validateRecipe(draft, labels);
   const totals = previewTotals(draft);
-  const set = (patch: Partial<RecipeDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<RecipeDraft>) => {
+    if ('name' in patch) setSameName(false);
+    setDraft((d) => ({ ...d, ...patch }));
+  };
   const errorFor = (field: RecipeField) => {
     const code = showErrors ? result.errors[field] : undefined;
     return code ? t(`recipe.errors.${code}`) : null;
@@ -83,6 +89,20 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
     );
   };
 
+  // A variant of the dish (another portion of meat, no oil): the form as it is now becomes a
+  // new recipe, and the one it came from stays as saved.
+  const saveAsNew = () => {
+    if (!result.value) {
+      setShowErrors(true);
+      return;
+    }
+    if (sameFoodName({ name: draft.name, brand: '' }, { name: initial.name, brand: '' })) {
+      setSameName(true);
+      return;
+    }
+    save.mutate({ recipe: result.value }, { onSuccess: () => router.back() });
+  };
+
   const confirmDelete = () =>
     Alert.alert(t('recipe.deleteTitle'), t('recipe.deleteMessage', { name: initial.name }), [
       { text: t('common.cancel'), style: 'cancel' },
@@ -104,7 +124,7 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
         placeholder={t('recipe.namePlaceholder')}
         value={draft.name}
         onChangeText={(name) => set({ name })}
-        error={errorFor('name')}
+        error={errorFor('name') ?? (sameName ? t('recipe.saveAsNewSameName') : null)}
         autoCapitalize="sentences"
       />
 
@@ -250,6 +270,20 @@ function RecipeEditor({ initial, params }: { initial: RecipeDraft; params: Param
         onPress={submit}
         loading={save.isPending}
       />
+      {sameName ? (
+        <AppText accessibilityLiveRegion="polite" style={{ color: c.danger }}>
+          {t('recipe.saveAsNewSameName')}
+        </AppText>
+      ) : null}
+      {isNew ? null : (
+        <Button
+          variant="secondary"
+          title={t('recipe.saveAsNew')}
+          accessibilityLabel={t('recipe.saveAsNewLabel')}
+          onPress={saveAsNew}
+          disabled={save.isPending}
+        />
+      )}
       {isNew ? null : (
         <Button
           variant="destructive"
