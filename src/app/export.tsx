@@ -43,6 +43,8 @@ export default function ExportScreen() {
     sugar: t('export.columns.sugar'),
     salt: t('export.columns.salt'),
     count: t('export.columns.count'),
+    incomplete: t('export.columns.incomplete'),
+    yes: t('export.columns.yes'),
     weight: t('export.columns.weight'),
     water: t('export.columns.water'),
     activity: t('export.columns.activity'),

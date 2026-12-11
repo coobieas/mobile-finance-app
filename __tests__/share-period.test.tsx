@@ -71,6 +71,22 @@ describe('periodText', () => {
     expect(text).not.toMatch(/В среднем/);
     expect(text.endsWith('Норма: 1900 ккал в день')).toBe(true);
   });
+
+  it('marks days logged only in part and says they are left out of the average', () => {
+    const today = '2026-12-07';
+    const days = fillPeriod(
+      [day('2026-12-05', 2000), { ...day('2026-12-06', 700), incomplete: true }],
+      today,
+      '7',
+    );
+    const text = periodText(
+      { days, today, locale: 'ru', targetKcal: 1900, summary: summarize(days, today) },
+      i18n.t,
+    );
+    expect(text).toContain('6 дек., вс, записано не всё: 700 ккал');
+    expect(text).toContain('В среднем за законченный день с записями: 2000 ккал (учтено дней: 1)');
+    expect(text).toContain('Дней, где записано не всё: 1. В средние значения они не входят.');
+  });
 });
 
 describe('sharing from the stats screen', () => {

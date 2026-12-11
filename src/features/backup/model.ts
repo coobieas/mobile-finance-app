@@ -7,6 +7,7 @@ import {
   fasts,
   favorites,
   foodPortions,
+  incompleteDays,
   foods,
   mealSetItems,
   mealSets,
@@ -22,6 +23,7 @@ import {
   type Favorite,
   type Food,
   type FoodPortion,
+  type IncompleteDay,
   type MealSet,
   type MealSetItem,
   type Measurement,
@@ -55,6 +57,7 @@ export const BACKUP_TABLES = {
   measurements,
   fasts,
   dayNotes,
+  incompleteDays,
 } as const;
 
 export type BackupTable = keyof typeof BACKUP_TABLES;
@@ -74,6 +77,7 @@ export interface BackupData {
   measurements: Measurement[];
   fasts: Fast[];
   dayNotes: DayNote[];
+  incompleteDays: IncompleteDay[];
 }
 
 export interface Backup {
@@ -193,6 +197,7 @@ export interface RestoreSummary {
   measurements: number;
   fasts: number;
   notes: number;
+  incompleteDays: number;
   profile: boolean;
 }
 
@@ -207,5 +212,6 @@ export const emptySummary = (): RestoreSummary => ({
   measurements: 0,
   fasts: 0,
   notes: 0,
+  incompleteDays: 0,
   profile: false,
 });

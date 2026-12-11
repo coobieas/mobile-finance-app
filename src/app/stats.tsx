@@ -23,6 +23,7 @@ import {
   barScale,
   eatingWindow,
   fillPeriod,
+  incompleteDates,
   periodRange,
   previousPeriodRange,
   periodValues,
@@ -37,6 +38,7 @@ import {
   weeklyAverages,
   weekStart,
   weightChart,
+  withoutDays,
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
@@ -134,8 +136,8 @@ function Stats({ profile }: { profile: Profile }) {
                   <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
                 </>
               ) : null}
-              <MealSharesCard from={from} to={to} />
-              <EatingWindowCard from={from} to={to} today={today} />
+              <MealSharesCard from={from} to={to} skip={incompleteDates(days)} />
+              <EatingWindowCard from={from} to={to} today={today} skip={incompleteDates(days)} />
               <TopFoodsCard from={from} to={to} />
             </>
           ) : (
@@ -227,6 +229,11 @@ function Average({
       ) : (
         <AppText variant="muted">{t('stats.notEnough')}</AppText>
       )}
+      {summary.incompleteDays > 0 ? (
+        <AppText variant="caption" testID="incomplete-days">
+          {t('stats.incompleteDays', { n: summary.incompleteDays })}
+        </AppText>
+      ) : null}
       <AppText variant="caption">
         {t('stats.loggedDays', { logged: summary.loggedDays, total })}
       </AppText>
@@ -267,6 +274,11 @@ function WeekCard({ profile, today }: { profile: Profile; today: LocalDate }) {
       </AppText>
       {week.emptyDays > 0 ? (
         <AppText variant="caption">{t('stats.week.empty', { n: week.emptyDays })}</AppText>
+      ) : null}
+      {week.incompleteDays > 0 ? (
+        <AppText variant="caption">
+          {t('stats.week.incomplete', { n: week.incompleteDays })}
+        </AppText>
       ) : null}
       <AppText variant="caption">{t('stats.week.hint')}</AppText>
     </Card>
@@ -570,14 +582,17 @@ function EatingWindowCard({
   from,
   to,
   today,
+  skip,
 }: {
   from: LocalDate;
   to: LocalDate;
   today: LocalDate;
+  /** Days logged only in part: a missing dinner would move the window. */
+  skip: ReadonlySet<LocalDate>;
 }) {
   const { t } = useTranslation();
   const entries = useEntriesBetween(from, to);
-  const eating = eatingWindow(entries.data ?? [], today);
+  const eating = eatingWindow(withoutDays(entries.data ?? [], skip), today);
   if (!eating) return null;
   const span = eating.lastMinute - eating.firstMinute;
   const duration = (minutes: number) =>
@@ -608,11 +623,20 @@ function EatingWindowCard({
   );
 }
 
-function MealSharesCard({ from, to }: { from: LocalDate; to: LocalDate }) {
+function MealSharesCard({
+  from,
+  to,
+  skip,
+}: {
+  from: LocalDate;
+  to: LocalDate;
+  /** Days logged only in part: their missing meals would skew the shares. */
+  skip: ReadonlySet<LocalDate>;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const entries = useEntriesBetween(from, to);
-  const shares = mealShares(entries.data ?? []);
+  const shares = mealShares(withoutDays(entries.data ?? [], skip));
   if (!shares) return null;
 
   return (
@@ -733,14 +757,23 @@ function DayBars({
       {days.map((d) => {
         const rel = relativeDay(d.localDate, today);
         const label = rel ? t(`days.${rel}`) : formatShortDay(d.localDate, i18n.language);
-        const value = d.entries > 0 ? t('stats.dayValue', { kcal: formatNum(d.kcal) }) : null;
+        const kcal = formatNum(d.kcal);
+        const value =
+          d.entries === 0
+            ? null
+            : t(d.incomplete ? 'stats.dayValueIncomplete' : 'stats.dayValue', { kcal });
         return (
           <Pressable
             key={d.localDate}
             accessibilityRole="button"
             accessibilityLabel={t('stats.dayLabel', {
               day: label,
-              value: value ?? t('stats.dayEmpty'),
+              value:
+                d.entries === 0
+                  ? t('stats.dayEmpty')
+                  : d.incomplete
+                    ? t('stats.dayIncomplete', { kcal })
+                    : value,
             })}
             onPress={() => {
               setDate(d.localDate);
@@ -751,7 +784,7 @@ function DayBars({
             <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
               {label}
             </AppText>
-            <KcalBar kcal={d.kcal} scale={scale} targetKcal={targetKcal} />
+            <KcalBar kcal={d.kcal} scale={scale} targetKcal={targetKcal} faded={d.incomplete} />
             <AppText
               variant="caption"
               style={[styles.dayValue, value ? { color: c.text } : null]}
@@ -762,18 +795,40 @@ function DayBars({
           </Pressable>
         );
       })}
+      {days.some((d) => d.incomplete && d.entries > 0) ? (
+        <AppText variant="caption" style={styles.daysNote}>
+          {t('stats.daysIncompleteHint')}
+        </AppText>
+      ) : null}
     </Card>
   );
 }
 
-/** A day's calories as a bar on a shared scale, with a mark at the target. */
-function KcalBar({ kcal, scale, targetKcal }: { kcal: number; scale: number; targetKcal: number }) {
+/**
+ * A day's calories as a bar on a shared scale, with a mark at the target. A faded bar is a day
+ * logged only in part; the number next to it says so too, so the fading is never the only sign.
+ */
+function KcalBar({
+  kcal,
+  scale,
+  targetKcal,
+  faded = false,
+}: {
+  kcal: number;
+  scale: number;
+  targetKcal: number;
+  faded?: boolean;
+}) {
   const c = useColors();
   return (
     <View style={[styles.track, { backgroundColor: c.track }]}>
       {kcal > 0 ? (
         <View
-          style={[styles.fill, { width: `${(kcal / scale) * 100}%`, backgroundColor: c.primary }]}
+          style={[
+            styles.fill,
+            { width: `${(kcal / scale) * 100}%`, backgroundColor: c.primary },
+            faded && styles.faded,
+          ]}
         />
       ) : null}
       <View
@@ -936,6 +991,8 @@ const styles = StyleSheet.create({
   },
   targetMark: { position: 'absolute', width: 2, height: BAR * 2, marginLeft: -1 },
   dayValue: { width: 84, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  daysNote: { marginTop: 6, marginBottom: 2 },
+  faded: { opacity: 0.4 },
   topFoods: { gap: 14 },
   topFood: { gap: 4 },
   topFoodLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

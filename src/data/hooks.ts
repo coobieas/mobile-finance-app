@@ -28,6 +28,11 @@ import {
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
+import {
+  isDayIncomplete,
+  listIncompleteDays,
+  setDayIncomplete,
+} from '@/repositories/incomplete-days';
 import { getNote, listNotesBetween, searchNotes, setNote } from '@/repositories/notes';
 import {
   deleteFast,
@@ -152,6 +157,9 @@ export const queryKeys = {
   /** Under the diary key, so any change to entries refreshes the results. */
   diarySearch: (userId: string, query: string) => ['diary', userId, 'search', query] as const,
   lastMeal: (userId: string) => ['diary', userId, 'last-meal'] as const,
+  /** Under the diary key, as day totals carry the mark too. */
+  incompleteDay: (userId: string, date: LocalDate) =>
+    ['diary', userId, 'incomplete', date] as const,
   /** Under the diary key, as the first entry's day is part of it. */
   backupState: (userId: string) => ['diary', userId, 'backup'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
@@ -806,6 +814,7 @@ export function useDiaryExport() {
       activity: DayActivity[];
       measurements: Measurement[];
       notes: DayNote[];
+      incomplete: LocalDate[];
     }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
@@ -813,6 +822,7 @@ export function useDiaryExport() {
       activity: await listDailyActivity(db, userId, from ?? FIRST_DAY, to),
       measurements: await listMeasurementsBetween(db, userId, from ?? FIRST_DAY, to),
       notes: await listNotesBetween(db, userId, from ?? FIRST_DAY, to),
+      incomplete: await listIncompleteDays(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -1171,6 +1181,28 @@ export function useDayNote(date: LocalDate) {
 }
 
 /** Writes a day's note; null text removes it. */
+/** Whether the day is marked as logged only in part. */
+export function useDayIncomplete(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.incompleteDay(userId, date),
+    queryFn: () => isDayIncomplete(db, userId, date),
+  });
+}
+
+/** Marks a day as logged only in part, or takes the mark off; statistics follow at once. */
+export function useSetDayIncomplete() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, incomplete }: { date: LocalDate; incomplete: boolean }) =>
+      setDayIncomplete(db, userId, date, incomplete),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
 export function useSaveNote() {
   const db = useDb();
   const userId = useUserId();

@@ -52,6 +52,9 @@ export interface ExportLabels {
   sugar: string;
   salt: string;
   count: string;
+  incomplete: string;
+  /** What an "incomplete" cell says for a day logged only in part. */
+  yes: string;
   weight: string;
   water: string;
   activity: string;
@@ -69,6 +72,8 @@ export interface DayRow {
   fat: number;
   carbs: number;
   count: number;
+  /** The person marked the day as logged only in part. */
+  incomplete: boolean;
   weightKg: number | null;
   waterMl: number | null;
   activityKcal: number | null;
@@ -86,6 +91,8 @@ export interface DaysData {
   activity?: { localDate: LocalDate; kcal: number }[];
   measurements?: Pick<Measurement, 'localDate' | 'waistCm' | 'hipsCm' | 'chestCm'>[];
   notes?: { localDate: LocalDate; text: string }[];
+  /** Days marked as logged only in part; only days with entries are flagged. */
+  incomplete?: LocalDate[];
 }
 
 /** One row per day that has entries, a weight, water or activity, oldest first. */
@@ -96,6 +103,7 @@ export function dayRows({
   activity = [],
   measurements = [],
   notes = [],
+  incomplete = [],
 }: DaysData): DayRow[] {
   const days = new Map<LocalDate, DayRow>();
   const day = (localDate: LocalDate) => {
@@ -108,6 +116,7 @@ export function dayRows({
         fat: 0,
         carbs: 0,
         count: 0,
+        incomplete: false,
         weightKg: null,
         waterMl: null,
         activityKcal: null,
@@ -135,6 +144,10 @@ export function dayRows({
     Object.assign(day(m.localDate), { waistCm: m.waistCm, hipsCm: m.hipsCm, chestCm: m.chestCm });
   }
   for (const n of notes) day(n.localDate).note = n.text;
+  for (const localDate of incomplete) {
+    const row = days.get(localDate);
+    if (row && row.count > 0) row.incomplete = true;
+  }
   return [...days.values()].sort((a, b) => a.localDate.localeCompare(b.localDate));
 }
 
@@ -146,6 +159,7 @@ export function daysCsv(data: DaysData, l: ExportLabels): string {
     d.count ? formatNum(d.fat, 1) : null,
     d.count ? formatNum(d.carbs, 1) : null,
     String(d.count),
+    d.incomplete ? l.yes : null,
     d.weightKg == null ? null : formatNum(d.weightKg, 1),
     d.waterMl == null ? null : formatNum(d.waterMl),
     d.activityKcal == null ? null : formatNum(d.activityKcal),
@@ -155,7 +169,7 @@ export function daysCsv(data: DaysData, l: ExportLabels): string {
     d.note,
   ]);
   const header = [
-    ...[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count],
+    ...[l.date, l.kcal, l.protein, l.fat, l.carbs, l.count, l.incomplete],
     ...[l.weight, l.water, l.activity, l.waist, l.hips, l.chest, l.note],
   ];
   return toCsv([header, ...rows]);

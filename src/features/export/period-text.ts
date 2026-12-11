@@ -18,7 +18,8 @@ export interface PeriodTextInput {
 /**
  * The statistics period as plain text for a messenger or e-mail, such as to a dietitian: one
  * line per day, oldest first, with calories and macros or "no entries", then the average of
- * finished days with entries and the norm. Today is marked as not over yet.
+ * finished days with entries and the norm. Today is marked as not over yet, and days logged
+ * only in part as such, since the average leaves them out.
  */
 export function periodText(input: PeriodTextInput, t: TFunction): string {
   const { days, today, locale, summary } = input;
@@ -33,7 +34,12 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
   ];
   for (const d of [...days].reverse()) {
     const name = formatShortDay(d.localDate, locale);
-    const day = d.localDate === today ? t('sharePeriod.today', { day: name }) : name;
+    const day =
+      d.localDate === today
+        ? t('sharePeriod.today', { day: name })
+        : d.incomplete && d.entries > 0
+          ? t('sharePeriod.incomplete', { day: name })
+          : name;
     lines.push(
       d.entries > 0
         ? t('sharePeriod.day', {
@@ -59,6 +65,9 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
         carbs: formatNum(summary.average.carbs),
       }),
     );
+  }
+  if (summary.incompleteDays > 0) {
+    lines.push(t('stats.incompleteDays', { n: summary.incompleteDays }));
   }
   lines.push(t('sharePeriod.target', { kcal: formatNum(input.targetKcal) }));
   return lines.join('\n');
