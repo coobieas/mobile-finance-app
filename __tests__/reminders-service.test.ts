@@ -1,14 +1,17 @@
 import { Platform } from 'react-native';
 
-import type { PlannedReminder } from '@/features/reminders/model';
+import type { PlannedReminder, PlannedSummary } from '@/features/reminders/model';
 import {
   getReminderPermission,
+  isSummaryTap,
   isWaterTap,
   isWeighTap,
   reminderTarget,
   requestReminderPermission,
   scheduleReminders,
+  scheduleSummaries,
   type ReminderTexts,
+  type SummaryTexts,
 } from '@/services/reminders/notifications';
 
 import {
@@ -216,5 +219,71 @@ describe('isWaterTap', () => {
     );
     expect(isWaterTap(tapResponse('weigh-2026-12-07', { weigh: true }))).toBe(false);
     expect(isWaterTap(null)).toBe(false);
+  });
+});
+
+describe('scheduleSummaries', () => {
+  const summaryTexts: SummaryTexts = {
+    channelName: 'Напоминания',
+    title: 'Итог дня',
+    body: (s) => (s.today ? 'Сегодня записано 1650 ккал.' : 'Загляните в дневник.'),
+  };
+  const today: PlannedSummary = {
+    id: 'summary-2026-12-04',
+    localDate: '2026-12-04',
+    at: new Date(2026, 11, 4, 21, 0),
+    today: true,
+  };
+  const tomorrow: PlannedSummary = {
+    id: 'summary-2026-12-05',
+    localDate: '2026-12-05',
+    at: new Date(2026, 11, 5, 21, 0),
+    today: false,
+  };
+
+  it('schedules each day with its own text and leaves the other reminders alone', async () => {
+    notifications.scheduled = [otherApp];
+    await scheduleReminders([lunch], texts);
+    await scheduleSummaries([today, tomorrow], summaryTexts);
+    expect(ids()).toEqual([
+      'something-else',
+      'meal-lunch-2026-12-04',
+      'summary-2026-12-04',
+      'summary-2026-12-05',
+    ]);
+    expect(notifications.scheduled[2]).toEqual({
+      identifier: 'summary-2026-12-04',
+      content: {
+        title: 'Итог дня',
+        body: 'Сегодня записано 1650 ккал.',
+        data: { summary: true, date: '2026-12-04' },
+      },
+      trigger: { type: 'date', date: today.at, channelId: 'meal-reminders' },
+    });
+    expect(notifications.scheduled[3].content.body).toBe('Загляните в дневник.');
+
+    // Meal reminders replaced on their own keep the summaries, and the other way round.
+    await scheduleReminders([], texts);
+    expect(ids()).toEqual(['something-else', 'summary-2026-12-04', 'summary-2026-12-05']);
+    await scheduleSummaries([tomorrow], summaryTexts);
+    expect(ids()).toEqual(['something-else', 'summary-2026-12-05']);
+  });
+
+  it('only clears them when notifications are not allowed', async () => {
+    await scheduleSummaries([today], summaryTexts);
+    setNotificationPermission({ granted: false, canAskAgain: true });
+    await scheduleSummaries([today, tomorrow], summaryTexts);
+    expect(ids()).toEqual([]);
+  });
+});
+
+describe('isSummaryTap', () => {
+  it('knows a tapped day summary and nothing else', () => {
+    expect(isSummaryTap(tapResponse('summary-2026-12-04', { summary: true }))).toBe(true);
+    expect(isSummaryTap(tapResponse('summary-2026-12-04', { summary: true }, 'dismiss'))).toBe(
+      false,
+    );
+    expect(isSummaryTap(tapResponse('water-2026-12-07-1200', { water: true }))).toBe(false);
+    expect(isSummaryTap(null)).toBe(false);
   });
 });

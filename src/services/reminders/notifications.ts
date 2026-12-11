@@ -14,7 +14,7 @@ import {
 import { Platform } from 'react-native';
 
 import { mealValues, type Meal } from '@/db/schema';
-import type { PlannedReminder } from '@/features/reminders/model';
+import type { PlannedReminder, PlannedSummary } from '@/features/reminders/model';
 import { isLocalDate, type LocalDate } from '@/lib/local-date';
 
 /** One channel for meal, weigh-in and water reminders; the id stays from when it held only meals. */
@@ -23,6 +23,8 @@ const CHANNEL = 'meal-reminders';
 const PREFIX = 'meal-';
 const WEIGH_PREFIX = 'weigh-';
 const WATER_PREFIX = 'water-';
+/** The day summary is replaced on its own, whenever today's diary changes. */
+const SUMMARY_PREFIX = 'summary-';
 const isOwn = (identifier: string) =>
   identifier.startsWith(PREFIX) ||
   identifier.startsWith(WEIGH_PREFIX) ||
@@ -99,6 +101,55 @@ async function replaceReminders(planned: PlannedReminder[], texts: ReminderTexts
   }
 }
 
+export interface SummaryTexts {
+  channelName: string;
+  title: string;
+  body: (summary: PlannedSummary) => string;
+}
+
+/**
+ * Replaces the scheduled day summaries with the planned ones, in the same queue as the other
+ * reminders. Like them it never asks for permission and only clears them without it.
+ */
+export function scheduleSummaries(planned: PlannedSummary[], texts: SummaryTexts) {
+  const run = queue.then(() => replaceSummaries(planned, texts));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function replaceSummaries(planned: PlannedSummary[], texts: SummaryTexts) {
+  const scheduled = await getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((request) => request.identifier.startsWith(SUMMARY_PREFIX))
+      .map((request) => cancelScheduledNotificationAsync(request.identifier)),
+  );
+  if (planned.length === 0) return;
+  if (!(await getPermissionsAsync()).granted) return;
+
+  if (Platform.OS === 'android') {
+    await setNotificationChannelAsync(CHANNEL, {
+      name: texts.channelName,
+      importance: AndroidImportance.DEFAULT,
+    });
+  }
+  for (const summary of planned) {
+    await scheduleNotificationAsync({
+      identifier: summary.id,
+      content: {
+        title: texts.title,
+        body: texts.body(summary),
+        data: { summary: true, date: summary.localDate },
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.DATE,
+        date: summary.at,
+        channelId: CHANNEL,
+      },
+    });
+  }
+}
+
 function contentOf(reminder: PlannedReminder, texts: ReminderTexts) {
   switch (reminder.kind) {
     case 'meal':
@@ -151,5 +202,13 @@ export function isWaterTap(response: NotificationResponse | null | undefined): b
   return (
     response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
     response.notification.request.identifier.startsWith(WATER_PREFIX)
+  );
+}
+
+/** Whether the person tapped a day summary (it opens today's diary). */
+export function isSummaryTap(response: NotificationResponse | null | undefined): boolean {
+  return (
+    response?.actionIdentifier === DEFAULT_ACTION_IDENTIFIER &&
+    response.notification.request.identifier.startsWith(SUMMARY_PREFIX)
   );
 }

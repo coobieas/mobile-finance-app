@@ -93,6 +93,7 @@ describe('RemindersScreen', () => {
       },
       weigh: DEFAULT_REMINDERS.weigh,
       water: DEFAULT_REMINDERS.water,
+      summary: DEFAULT_REMINDERS.summary,
     });
   });
 
@@ -122,6 +123,33 @@ describe('RemindersScreen', () => {
     expect(await stored()).toMatchObject({
       enabled: false,
       weigh: { on: true, time: '07:30', day: '0' },
+    });
+  });
+
+  it('saves the day summary on its own, with its time', async () => {
+    setNotificationPermission(
+      { granted: false, canAskAgain: true },
+      { granted: true, canAskAgain: true },
+    );
+    await renderWithApp(<RemindersScreen />, db);
+    const summary = await screen.findByRole('switch', { name: 'Итог дня вечером' });
+    expect(summary).toHaveProp('value', false);
+    expect(screen.queryByLabelText('Время итога дня')).toBeNull();
+
+    await fireEvent(summary, 'valueChange', true);
+    expect(screen.getByLabelText('Время итога дня')).toHaveProp('value', '21:00');
+    await fireEvent.changeText(screen.getByLabelText('Время итога дня'), '99');
+    await fireEvent.press(screen.getByText('Сохранить'));
+    expect(await screen.findByText('Укажите время, например 09:00.')).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText('Время итога дня'), '2045');
+    await fireEvent.press(screen.getByText('Сохранить'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(notifications.permission.granted).toBe(true);
+    expect(await stored()).toMatchObject({
+      enabled: false,
+      summary: { on: true, time: '20:45' },
     });
   });
 
@@ -411,6 +439,59 @@ describe('ReminderSync', () => {
     expect(ids().some((id) => String(id).startsWith('water-2026-12-03'))).toBe(false);
     expect(ids()).toHaveLength(6);
     await view.unmount();
+  });
+
+  it("plans the day summary with today's calories and follows the diary", async () => {
+    await setMeta(
+      db,
+      REMINDERS_META_KEY,
+      JSON.stringify({ ...DEFAULT_REMINDERS, summary: { on: true, time: '21:00' } }),
+    );
+    const first = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(ids()).toEqual(['summary-2026-12-03', 'summary-2026-12-04']));
+    expect(notifications.scheduled.map((r) => r.content.body)).toEqual([
+      'Сегодня в дневнике пока нет записей.',
+      'Загляните в дневник: всё ли записано за день?',
+    ]);
+    expect(notifications.scheduled[0].content.title).toBe('Итог дня');
+    await first.unmount();
+
+    for (const kcal of [420.4, 1230]) {
+      await addEntry(db, {
+        userId: TEST_USER,
+        localDate: '2026-12-03',
+        eatenAt: new Date().toISOString(),
+        meal: 'lunch',
+        foodRef: null,
+        name: 'Обед',
+        grams: 300,
+        kcal,
+        protein: 20,
+        fat: 15,
+        carbs: 40,
+        method: 'manual',
+      });
+    }
+    const view = await renderWithApp(<ReminderSync />, db);
+    await waitFor(() =>
+      expect(notifications.scheduled.find((r) => r.identifier === 'summary-2026-12-03')).toEqual(
+        expect.objectContaining({
+          content: expect.objectContaining({
+            body: 'Сегодня записано 1650 ккал. Всё ли внесено в дневник?',
+          }),
+        }),
+      ),
+    );
+    expect(ids()).toHaveLength(2);
+    await view.unmount();
+  });
+
+  it("opens today's diary for a tapped day summary", async () => {
+    useSession.setState({ selectedDate: '2026-12-01' });
+    setLastResponse(tapResponse('summary-2026-12-03', { summary: true, date: '2026-12-03' }));
+    await renderWithApp(<ReminderSync />, db);
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
+    expect(useSession.getState().selectedDate).toBeNull();
   });
 
   it("opens today's diary for a tapped water reminder", async () => {
