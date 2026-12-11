@@ -47,6 +47,8 @@ import {
   deleteMealSet,
   listMealSets,
   saveMealSet,
+  updateMealSet,
+  type EditedSetItem,
 } from '@/repositories/meal-sets';
 import type { MeasureValues } from '@/features/measurements/model';
 import {
@@ -1047,6 +1049,18 @@ export function useSaveMealSet() {
   return useMutation({
     mutationFn: ({ name, entries }: { name: string; entries: DiaryEntry[] }) =>
       saveMealSet(db, userId, name, entries),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
+  });
+}
+
+/** Saves a set's new name and the foods left in it, with their weights. */
+export function useUpdateMealSet() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name, items }: { id: string; name: string; items: EditedSetItem[] }) =>
+      updateMealSet(db, id, name, items),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
   });
 }

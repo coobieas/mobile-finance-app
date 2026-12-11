@@ -5,8 +5,15 @@ import { Alert } from 'react-native';
 import FoodSearchScreen from '@/app/food/search';
 import DiaryScreen from '@/app/index';
 import MealSetScreen from '@/app/meal-set';
+import EditMealSetScreen from '@/app/meal-set-edit';
 import type { Meal } from '@/db/schema';
-import { setMatches, setSummary, validateSetName } from '@/features/meal-sets/model';
+import {
+  scaleSetItem,
+  setMatches,
+  setSummary,
+  validateSetEdit,
+  validateSetName,
+} from '@/features/meal-sets/model';
 import { toLocalDate } from '@/lib/local-date';
 import { addEntry, listEntriesByDate, type NewDiaryEntry } from '@/repositories/diary';
 import {
@@ -14,6 +21,7 @@ import {
   deleteMealSet,
   listMealSets,
   saveMealSet,
+  updateMealSet,
 } from '@/repositories/meal-sets';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -72,7 +80,80 @@ describe('meal set model', () => {
   });
 });
 
+describe('editing a set in the model', () => {
+  const item = {
+    id: 'a',
+    name: 'Творог',
+    grams: 150,
+    kcal: 231,
+    protein: 25.5,
+    fat: 13.5,
+    carbs: 4.5,
+    fiber: null,
+    sugar: 4.2,
+    salt: 0.15,
+  };
+  const quick = { ...item, id: 'q', name: 'Быстрые калории', grams: null, kcal: 120 };
+
+  it('scales a food to another weight in proportion', () => {
+    expect(scaleSetItem(item, 200)).toEqual({
+      ...item,
+      grams: 200,
+      kcal: 308,
+      protein: 34,
+      fat: 18,
+      carbs: 6,
+      fiber: null,
+      sugar: 5.6,
+      salt: 0.2,
+    });
+    expect(scaleSetItem(item, 150)).toBe(item);
+    expect(scaleSetItem(quick, 200)).toBe(quick);
+  });
+
+  it('checks the name, the weights and that a food is left', () => {
+    expect(validateSetEdit(' Утро ', [item, quick], { a: '100' })).toEqual({
+      value: { name: 'Утро', items: [scaleSetItem(item, 100), quick] },
+    });
+    expect(validateSetEdit('', [item], { a: '0' })).toEqual({
+      errors: { name: 'name_required', grams: ['a'] },
+    });
+    expect(validateSetEdit('Утро', [item], { a: '5001' })).toEqual({ errors: { grams: ['a'] } });
+    expect(validateSetEdit('Утро', [], {})).toEqual({
+      errors: { items: 'items_required', grams: [] },
+    });
+  });
+});
+
 describe('meal sets repository', () => {
+  it('renames a set, drops a food, reorders and reweighs the rest', async () => {
+    const oats = await addEntry(db, food('Овсянка', 255, 0));
+    const coffee = await addEntry(db, food('Кофе', 58, 1));
+    const apple = await addEntry(db, food('Яблоко', 90, 2));
+    const set = await saveMealSet(db, TEST_USER, 'Завтрак', [oats, coffee, apple], at(3));
+    const [saved] = await listMealSets(db, TEST_USER);
+    const [oatsItem, , appleItem] = saved.items;
+
+    await updateMealSet(
+      db,
+      set.id,
+      'Лёгкий завтрак',
+      [scaleSetItem(appleItem, 100), oatsItem],
+      at(5),
+    );
+
+    const [edited] = await listMealSets(db, TEST_USER);
+    expect(edited.set).toMatchObject({ name: 'Лёгкий завтрак', updatedAt: at(5).toISOString() });
+    expect(edited.items.map((i) => [i.name, i.grams, i.kcal, i.position])).toEqual([
+      ['Яблоко', 100, 45, 0],
+      ['Овсянка', 200, 255, 1],
+    ]);
+    // The entries made from the diary stay as they were.
+    expect((await listEntriesByDate(db, TEST_USER, '2026-12-03')).map((e) => e.kcal)).toEqual([
+      255, 58, 90,
+    ]);
+  });
+
   it('saves a meal as a set and adds it to another day in the same order', async () => {
     const oats = await addEntry(db, food('Овсянка', 255, 0));
     const coffee = await addEntry(db, food('Кофе', 58, 1));
@@ -201,6 +282,23 @@ describe('sets in food search', () => {
     ]);
   });
 
+  it('opens a set for editing', async () => {
+    await seedSets();
+    params.mockReturnValue({ meal: 'snack', date: today });
+    await renderWithApp(<FoodSearchScreen />, db);
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Изменить набор «Обычный завтрак»' }),
+    );
+    const [breakfast] = (await listMealSets(db, TEST_USER)).filter(
+      (s) => s.set.name === 'Обычный завтрак',
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/meal-set-edit',
+      params: { id: breakfast.set.id },
+    });
+  });
+
   it('finds sets by name and deletes one after asking', async () => {
     await seedSets();
     params.mockReturnValue({ meal: 'snack', date: today });
@@ -216,5 +314,68 @@ describe('sets in food search', () => {
     alert.mock.calls[0][2]![1].onPress!();
     await waitFor(() => expect(screen.queryByText('Обычный завтрак')).toBeNull());
     expect((await listMealSets(db, TEST_USER)).map((s) => s.set.name)).toEqual(['Перекус']);
+  });
+});
+
+describe('EditMealSetScreen', () => {
+  async function seedSet() {
+    const oats = await addEntry(db, food('Овсянка', 255, 0));
+    const coffee = await addEntry(db, food('Кофе', 58, 1));
+    const set = await saveMealSet(db, TEST_USER, 'Обычный завтрак', [oats, coffee], at(2));
+    params.mockReturnValue({ id: set.id });
+    return set;
+  }
+
+  it('renames the set, changes a weight and takes a food out', async () => {
+    await seedSet();
+    await renderWithApp(<EditMealSetScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Название'), 'Овсянка утром');
+    await fireEvent.changeText(screen.getByLabelText('Вес продукта «Овсянка», г'), '100');
+    expect(screen.getByTestId('set-total')).toHaveTextContent('Всего: 186 ккал');
+    await fireEvent.press(screen.getByRole('button', { name: 'Убрать «Кофе» из набора' }));
+    expect(screen.getByTestId('set-total')).toHaveTextContent('Всего: 128 ккал');
+    await fireEvent.press(screen.getByText('Сохранить изменения'));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const [set] = await listMealSets(db, TEST_USER);
+    expect(set.set.name).toBe('Овсянка утром');
+    expect(set.items.map((i) => [i.name, i.grams, i.kcal, i.protein])).toEqual([
+      ['Овсянка', 100, 128, 5],
+    ]);
+  });
+
+  it('keeps the set while a weight is wrong or no food is left', async () => {
+    await seedSet();
+    await renderWithApp(<EditMealSetScreen />, db);
+
+    await fireEvent.changeText(await screen.findByLabelText('Вес продукта «Кофе», г'), '0');
+    await fireEvent.press(screen.getByText('Сохранить изменения'));
+    expect(await screen.findByText('От 1 до 5000 г.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Убрать «Овсянка» из набора' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Убрать «Кофе» из набора' }));
+    await fireEvent.press(screen.getByText('Сохранить изменения'));
+    expect(await screen.findByText(/Оставьте в наборе хотя бы один продукт/)).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    const [set] = await listMealSets(db, TEST_USER);
+    expect(set.items).toHaveLength(2);
+  });
+
+  it('deletes the set after asking', async () => {
+    await seedSet();
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderWithApp(<EditMealSetScreen />, db);
+
+    await fireEvent.press(await screen.findByText('Удалить набор'));
+    alert.mock.calls[0][2]![1].onPress!();
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await listMealSets(db, TEST_USER)).toEqual([]);
+  });
+
+  it('says so when the set is gone', async () => {
+    params.mockReturnValue({ id: 'missing' });
+    await renderWithApp(<EditMealSetScreen />, db);
+    expect(await screen.findByText(/Набор не найден/)).toBeTruthy();
   });
 });
