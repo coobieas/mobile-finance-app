@@ -104,3 +104,23 @@ export const draftFromRecent = (a: RecentActivity): ActivityDraft => ({
   kcal: numToInput(a.kcal),
   minutes: numToInput(a.minutes),
 });
+
+export interface ActivitySummary {
+  /** Days of the period with at least one activity. */
+  activeDays: number;
+  /** Burned kcal in the whole period. */
+  totalKcal: number;
+  /** Burned kcal on an average day with activity, rounded; null without such days. */
+  averageKcal: number | null;
+}
+
+/** The period's activity from its per-day burned kcal (days without activity left out). */
+export function activitySummary(days: readonly { kcal: number }[]): ActivitySummary {
+  const active = days.filter((d) => d.kcal > 0);
+  const totalKcal = active.reduce((sum, d) => sum + d.kcal, 0);
+  return {
+    activeDays: active.length,
+    totalKcal,
+    averageKcal: active.length > 0 ? Math.round(totalKcal / active.length) : null,
+  };
+}
