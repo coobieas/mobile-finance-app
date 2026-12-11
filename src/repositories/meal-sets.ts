@@ -81,6 +81,71 @@ export async function listMealSets(db: Db, userId: string): Promise<MealSetWithI
   return sets.map((set) => ({ set, items: items.filter((i) => i.setId === set.id) }));
 }
 
+/** A food of a set as edited: the same row, maybe with a new weight and numbers. */
+export type EditedSetItem = Pick<
+  MealSetItem,
+  'id' | 'grams' | 'kcal' | 'protein' | 'fat' | 'carbs' | 'fiber' | 'sugar' | 'salt'
+>;
+
+/**
+ * Saves an edited set: its name, and the foods left in it in the given order with their
+ * numbers. Foods of the set missing from `items` are soft-deleted. Entries already added from
+ * the set stay as they are.
+ */
+export async function updateMealSet(
+  db: Db,
+  id: string,
+  name: string,
+  items: EditedSetItem[],
+  now: Date = new Date(),
+): Promise<void> {
+  const ts = nowIso(now);
+  await db.update(mealSets).set({ name, updatedAt: ts }).where(eq(mealSets.id, id));
+  const live = await db
+    .select()
+    .from(mealSetItems)
+    .where(and(eq(mealSetItems.setId, id), isNull(mealSetItems.deletedAt)))
+    .all();
+  const kept = new Map(items.map((item, position) => [item.id, { item, position }]));
+  for (const row of live) {
+    const edit = kept.get(row.id);
+    if (!edit) {
+      await db
+        .update(mealSetItems)
+        .set({ deletedAt: ts, updatedAt: ts })
+        .where(eq(mealSetItems.id, row.id));
+      continue;
+    }
+    const { grams, kcal, protein, fat, carbs, fiber, sugar, salt } = edit.item;
+    const changed =
+      row.position !== edit.position ||
+      row.grams !== grams ||
+      row.kcal !== kcal ||
+      row.protein !== protein ||
+      row.fat !== fat ||
+      row.carbs !== carbs ||
+      row.fiber !== fiber ||
+      row.sugar !== sugar ||
+      row.salt !== salt;
+    if (!changed) continue;
+    await db
+      .update(mealSetItems)
+      .set({
+        position: edit.position,
+        grams,
+        kcal,
+        protein,
+        fat,
+        carbs,
+        fiber,
+        sugar,
+        salt,
+        updatedAt: ts,
+      })
+      .where(eq(mealSetItems.id, row.id));
+  }
+}
+
 /** Soft-deletes a set with its foods. Entries already added from it stay in the diary. */
 export async function deleteMealSet(db: Db, id: string, now: Date = new Date()): Promise<void> {
   const ts = nowIso(now);

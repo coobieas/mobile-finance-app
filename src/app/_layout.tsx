@@ -135,6 +135,10 @@ export default function RootLayout() {
                   name="meal-set"
                   options={{ title: t('sets.title'), presentation: 'modal' }}
                 />
+                <Stack.Screen
+                  name="meal-set-edit"
+                  options={{ title: t('sets.editTitle'), presentation: 'modal' }}
+                />
                 <Stack.Screen name="food/search" options={{ title: t('search.title') }} />
                 <Stack.Screen name="food/scan" options={{ title: t('scan.title') }} />
                 <Stack.Screen name="food/photo" options={{ title: t('photo.title') }} />
