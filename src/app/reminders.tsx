@@ -18,6 +18,7 @@ import {
   invalidTimes,
   maskTimeInput,
   normalizeReminders,
+  summaryTimeInvalid,
   WATER_MAX_PER_DAY,
   waterEveryValues,
   waterTimes,
@@ -26,6 +27,7 @@ import {
   weighTimeInvalid,
   type MealReminder,
   type ReminderSettings,
+  type SummaryReminder,
   type WaterReminder,
   type WeighReminder,
 } from '@/features/reminders/model';
@@ -85,6 +87,9 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
     setDraft((d) => ({ ...d, weigh: { ...d.weigh, ...change } }));
   const setWater = (change: Partial<WaterReminder>) =>
     setDraft((d) => ({ ...d, water: { ...d.water, ...change } }));
+  const setSummary = (change: Partial<SummaryReminder>) =>
+    setDraft((d) => ({ ...d, summary: { ...d.summary, ...change } }));
+  const summary = draft.summary;
   const weigh = draft.weigh;
   const water = draft.water;
   const waterProblem = showErrors ? waterTimesProblem(water) : null;
@@ -95,12 +100,13 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
     if (
       (draft.enabled && invalidTimes(draft.meals).length > 0) ||
       weighTimeInvalid(draft.weigh) ||
-      waterTimesProblem(draft.water)
+      waterTimesProblem(draft.water) ||
+      summaryTimeInvalid(draft.summary)
     ) {
       setShowErrors(true);
       return;
     }
-    if (draft.enabled || draft.weigh.on || draft.water.on) {
+    if (draft.enabled || draft.weigh.on || draft.water.on || draft.summary.on) {
       setAsking(true);
       let permission: ReminderPermission;
       try {
@@ -287,6 +293,33 @@ function RemindersForm({ initial }: { initial: ReminderSettings }) {
               </AppText>
             ) : null}
             <AppText variant="caption">{t('reminders.waterHint')}</AppText>
+          </View>
+        ) : null}
+      </Card>
+
+      <Card style={styles.list}>
+        <View style={[styles.row, styles.weighRow]}>
+          <AppText style={styles.flex}>{t('reminders.summary')}</AppText>
+          <Switch
+            accessibilityLabel={t('reminders.summary')}
+            value={summary.on}
+            onValueChange={(on) => setSummary({ on })}
+            trackColor={{ true: c.primary }}
+          />
+        </View>
+        {summary.on ? (
+          <View style={styles.weigh}>
+            <Field
+              label={t('reminders.time')}
+              accessibilityLabel={t('reminders.summaryTimeLabel')}
+              value={summary.time}
+              onChangeText={(text) => setSummary({ time: maskTimeInput(text) })}
+              keyboardType="number-pad"
+              placeholder="21:00"
+              maxLength={5}
+              error={showErrors && summaryTimeInvalid(summary) ? t('reminders.timeInvalid') : null}
+            />
+            <AppText variant="caption">{t('reminders.summaryHint')}</AppText>
           </View>
         ) : null}
       </Card>
