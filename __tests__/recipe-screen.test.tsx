@@ -6,7 +6,7 @@ import AddFoodScreen from '@/app/food/add';
 import FoodEditScreen from '@/app/food/edit';
 import FoodSearchScreen from '@/app/food/search';
 import RecipeEditScreen from '@/app/recipe/edit';
-import { createFood, deleteFood, listPortions } from '@/repositories/foods';
+import { createFood, deleteFood, listPortions, listUserFoods } from '@/repositories/foods';
 import { getRecipe, saveRecipe } from '@/repositories/recipes';
 import type { Db } from '@/repositories/types';
 
@@ -130,6 +130,45 @@ describe('RecipeEditScreen deleting', () => {
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith('/'));
     expect(await getRecipe(db, id)).toBeNull();
     alert.mockRestore();
+  });
+});
+
+describe('RecipeEditScreen saving as new', () => {
+  it('saves a variant as a new recipe and leaves the original alone', async () => {
+    const a = await createFood(db, TEST_USER, buckwheat);
+    const b = await createFood(db, TEST_USER, butter);
+    const id = await saveRecipe(db, TEST_USER, {
+      name: 'Каша',
+      items: [
+        { foodRef: `food:${a.id}`, grams: 200 },
+        { foodRef: `food:${b.id}`, grams: 10 },
+      ],
+      per100: { kcal100: 362, protein100: 12.7, fat100: 7.2, carbs100: 59.2 },
+      yieldGrams: null,
+      servings: null,
+      portions: [],
+    });
+    params.mockReturnValue({ id });
+    await renderWithApp(<RecipeEditScreen />, db);
+
+    // Without the butter.
+    await fireEvent.press((await screen.findAllByLabelText('Убрать ингредиент'))[1]);
+    await fireEvent.press(screen.getByText('Сохранить как новый рецепт'));
+    expect(screen.getAllByText('Чтобы различать рецепты, измените название.')).toHaveLength(2);
+    expect(router.back).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText('Название блюда'), 'Каша без масла');
+    await fireEvent.press(screen.getByText('Сохранить как новый рецепт'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+
+    const recipes = (await listUserFoods(db, TEST_USER)).filter((f) => f.source === 'recipe');
+    expect(recipes.map((r) => [r.name, r.kcal100])).toEqual([
+      ['Каша', 362],
+      ['Каша без масла', 343],
+    ]);
+    expect((await getRecipe(db, id))!.ingredients).toHaveLength(2);
+    const copy = recipes.find((r) => r.name === 'Каша без масла')!;
+    expect((await getRecipe(db, copy.id))!.ingredients).toHaveLength(1);
   });
 });
 

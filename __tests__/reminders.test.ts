@@ -7,7 +7,10 @@ import {
   parseReminderSettings,
   parseTime,
   planReminders,
+  planSummaries,
   REMINDER_DAYS,
+  SUMMARY_DAYS,
+  summaryTimeInvalid,
   WATER_DAYS,
   WATER_MAX_PER_DAY,
   waterTimes,
@@ -328,5 +331,57 @@ describe('water reminders', () => {
     expect(
       parseReminderSettings(JSON.stringify({ water: { ...saved.water, every: '45' } })).water,
     ).toEqual(DEFAULT_REMINDERS.water);
+  });
+});
+
+describe('day summary', () => {
+  const summaryOn = (time = '21:00') => ({ on: true, time });
+
+  it('is off at first, and its switch is apart from the other reminders', () => {
+    expect(DEFAULT_REMINDERS.summary).toEqual({ on: false, time: '21:00' });
+    expect(planSummaries(DEFAULT_REMINDERS.summary, morning)).toEqual([]);
+    expect(planReminders({ ...on, summary: summaryOn() }, morning, new Set())).not.toContainEqual(
+      expect.objectContaining({ id: expect.stringMatching(/^summary-/) }),
+    );
+  });
+
+  it('plans today and tomorrow, and leaves out today once its time has passed', () => {
+    expect(planSummaries(summaryOn(), morning)).toEqual([
+      {
+        id: 'summary-2026-12-03',
+        localDate: '2026-12-03',
+        at: new Date(2026, 11, 3, 21, 0),
+        today: true,
+      },
+      {
+        id: 'summary-2026-12-04',
+        localDate: '2026-12-04',
+        at: new Date(2026, 11, 4, 21, 0),
+        today: false,
+      },
+    ]);
+    expect(SUMMARY_DAYS).toBe(2);
+    const late = new Date(2026, 11, 31, 22, 0);
+    expect(planSummaries(summaryOn(), late).map((s) => [s.id, s.today])).toEqual([
+      ['summary-2027-01-01', false],
+    ]);
+  });
+
+  it('is read, written as HH:MM and checked like the other times', () => {
+    expect(summaryTimeInvalid(summaryOn('25:00'))).toBe(true);
+    expect(summaryTimeInvalid({ on: false, time: '25:00' })).toBe(false);
+    expect(planSummaries(summaryOn('25:00'), morning)).toEqual([]);
+    const saved = { ...DEFAULT_REMINDERS, summary: summaryOn('7') };
+    expect(normalizeReminders(saved).summary).toEqual({ on: true, time: '07:00' });
+    expect(parseReminderSettings(JSON.stringify({ summary: summaryOn('20:15') })).summary).toEqual(
+      summaryOn('20:15'),
+    );
+    // Settings saved before the summary existed, or with a broken time.
+    expect(parseReminderSettings(JSON.stringify({ enabled: true })).summary).toEqual(
+      DEFAULT_REMINDERS.summary,
+    );
+    expect(
+      parseReminderSettings(JSON.stringify({ summary: { on: true, time: 'вечер' } })).summary,
+    ).toEqual(DEFAULT_REMINDERS.summary);
   });
 });

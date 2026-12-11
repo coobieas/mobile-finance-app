@@ -341,6 +341,38 @@ describe('StatsScreen', () => {
     );
   });
 
+  it('lists the foods that gave the most protein when asked', async () => {
+    const today = toLocalDate();
+    const log = (name: string, kcal: number, protein: number, foodRef: string | null) =>
+      addEntry(db, {
+        userId: TEST_USER,
+        localDate: today,
+        eatenAt: new Date().toISOString(),
+        meal: 'lunch',
+        foodRef,
+        name,
+        grams: 200,
+        kcal,
+        protein,
+        fat: 5,
+        carbs: 30,
+        method: 'search',
+      });
+    await log('Пицца', 1000, 12.5, null);
+    await log('Творог 5%', 242, 34, 'food:curd');
+    await log('Творог 5%', 121, 17, 'food:curd');
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Больше всего калорий')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Больше всего белка' }));
+    expect(screen.getByText('Больше всего белка')).toBeTruthy();
+    expect(screen.getAllByTestId('top-food').map((r) => r.props.accessibilityLabel)).toEqual([
+      'Творог 5%: 51 г белка, 80% белка за период, записей: 2',
+      'Пицца: 12,5 г белка, 20% белка за период, записей: 1',
+    ]);
+    expect(screen.getByText('51 г · 80%')).toBeTruthy();
+  });
+
   it('says that burned calories are not added here when the diary adds them', async () => {
     await entry(addDays(toLocalDate(), -1), 1700);
     await setActivityToTarget(db, TEST_USER, true);
@@ -477,7 +509,13 @@ describe('StatsScreen', () => {
     await entry(twoWeeksAgo, 2500);
     await renderWithApp(<StatsScreen />, db);
 
-    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    // From Friday on, last week's Friday is out of the 7 days, so the period may be empty.
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('average-kcal') ??
+          screen.queryByText('За этот период в дневнике пока нет записей.'),
+      ).toBeTruthy(),
+    );
     expect(screen.queryByText('По неделям')).toBeNull();
 
     await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));

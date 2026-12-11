@@ -223,10 +223,11 @@ describe('streak', () => {
 });
 
 describe('topFoods', () => {
-  const e = (name: string, kcal: number, foodRef: string | null = null) => ({
+  const e = (name: string, kcal: number, foodRef: string | null = null, protein = 0) => ({
     foodRef,
     name,
     kcal,
+    protein,
   });
 
   it('adds up a food by its reference and the rest by name, biggest first', () => {
@@ -238,11 +239,17 @@ describe('topFoods', () => {
       e('  БОРЩ ', 220),
       e('Ёжики', 0), // nothing to add
     ]);
-    expect(result.totalKcal).toBe(1200);
+    expect(result.total).toBe(1200);
     expect(result.items).toEqual([
-      { key: 'food:1', name: 'Гречка отварная', kcal: 630, share: 0.525, entries: 2 },
-      { key: 'name:борщ', name: '  БОРЩ ', kcal: 420, share: 0.35, entries: 2 },
-      { key: 'name:быстрые калории', name: 'Быстрые калории', kcal: 150, share: 0.125, entries: 1 },
+      { key: 'food:1', name: 'Гречка отварная', value: 630, share: 0.525, entries: 2 },
+      { key: 'name:борщ', name: '  БОРЩ ', value: 420, share: 0.35, entries: 2 },
+      {
+        key: 'name:быстрые калории',
+        name: 'Быстрые калории',
+        value: 150,
+        share: 0.125,
+        entries: 1,
+      },
     ]);
   });
 
@@ -253,7 +260,27 @@ describe('topFoods', () => {
     expect(result.items.map((f) => f.name)).toEqual(['Ж', 'Е', 'Д', 'Г', 'В']);
     expect(result.items[0]?.share).toBeCloseTo(700 / 2800);
     expect(topFoods([e('Ж', 100), e('А', 100)], 1).items.map((f) => f.name)).toEqual(['А']);
-    expect(topFoods([])).toEqual({ items: [], totalKcal: 0 });
+    expect(topFoods([])).toEqual({ items: [], total: 0 });
+  });
+
+  it('ranks by protein, leaving out entries without it', () => {
+    const entries = [
+      e('Торт', 900, null, 8),
+      e('Творог 5%', 242, 'food:2', 34),
+      e('Куриная грудка', 165, 'food:3', 31),
+      e('Творог 5%', 121, 'food:2', 17),
+      e('Быстрые калории', 300), // no protein known
+    ];
+    const result = topFoods(entries, undefined, 'protein');
+    expect(result.total).toBe(90);
+    expect(result.items.map((f) => [f.name, f.value, f.entries])).toEqual([
+      ['Творог 5%', 51, 2],
+      ['Куриная грудка', 31, 1],
+      ['Торт', 8, 1],
+    ]);
+    expect(result.items[0]?.share).toBeCloseTo(51 / 90);
+    // The same entries by calories.
+    expect(topFoods(entries).items[0]?.name).toBe('Торт');
   });
 });
 

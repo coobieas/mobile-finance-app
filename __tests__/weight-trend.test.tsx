@@ -17,7 +17,13 @@ jest.mock('expo-router', () => require('../test-utils/router-mock').routerMock()
 
 const DAY = '2027-01-28';
 const w = (daysAgo: number, weightKg: number) => ({ localDate: addDays(DAY, -daysAgo), weightKg });
-const goal = (remainingKg: number) => ({ targetKg: 70, remainingKg, reached: remainingKg === 0 });
+const goal = (remainingKg: number) => ({
+  targetKg: 70,
+  remainingKg,
+  reached: remainingKg === 0,
+  donePercent: null,
+  startKg: null,
+});
 
 describe('weight pace', () => {
   it('is the slope of the last four weeks, in kg per week', () => {

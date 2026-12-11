@@ -34,12 +34,20 @@ export interface WaterReminder {
   every: WaterEvery;
 }
 
+/** An evening note of what today's diary holds, so whatever is missing gets logged. */
+export interface SummaryReminder {
+  on: boolean;
+  /** "HH:MM", local time. */
+  time: string;
+}
+
 export interface ReminderSettings {
-  /** Meal reminders; the weigh-in and water reminders have their own switches. */
+  /** Meal reminders; the weigh-in, water and day summary reminders have their own switches. */
   enabled: boolean;
   meals: Record<Meal, MealReminder>;
   weigh: WeighReminder;
   water: WaterReminder;
+  summary: SummaryReminder;
 }
 
 export const DEFAULT_REMINDERS: ReminderSettings = {
@@ -52,6 +60,7 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
   },
   weigh: { on: false, time: '08:00', day: '1' },
   water: { on: false, from: '10:00', to: '20:00', every: '120' },
+  summary: { on: false, time: '21:00' },
 };
 
 /**
@@ -66,10 +75,17 @@ export const REMINDER_DAYS = 7;
 /**
  * Water reminders are many a day, so only today's and tomorrow's are scheduled, at most
  * WATER_MAX_PER_DAY a day. iOS keeps only the 64 soonest notifications of an app: meals
- * (4 × 7), weigh-ins (7) and the fasting timer (1) take 36, water at most 2 × 12 = 24.
+ * (4 × 7), weigh-ins (7) and the fasting timer (1) take 36, water at most 2 × 12 = 24, and
+ * the day summary SUMMARY_DAYS = 2, which makes 62.
  */
 export const WATER_DAYS = 2;
 export const WATER_MAX_PER_DAY = 12;
+
+/**
+ * Day summaries are scheduled for today and tomorrow only: today's says what is logged and is
+ * replaced whenever the diary changes, tomorrow's can only ask to look at the diary.
+ */
+export const SUMMARY_DAYS = 2;
 
 /** Stored settings, or the defaults for anything missing or unreadable. */
 export function parseReminderSettings(json: string | null): ReminderSettings {
@@ -107,7 +123,12 @@ export function parseReminderSettings(json: string | null): ReminderSettings {
     (waterEveryValues as readonly unknown[]).includes(v.every)
       ? { on: v.on, from: v.from, to: v.to, every: v.every }
       : DEFAULT_REMINDERS.water;
-  return { enabled: stored.enabled === true, meals, weigh, water };
+  const s = stored.summary;
+  const summary =
+    s && typeof s.on === 'boolean' && typeof s.time === 'string' && parseTime(s.time)
+      ? { on: s.on, time: s.time }
+      : DEFAULT_REMINDERS.summary;
+  return { enabled: stored.enabled === true, meals, weigh, water, summary };
 }
 
 /** The settings with every readable time written as "HH:MM", ready to store. */
@@ -126,7 +147,11 @@ export function normalizeReminders(settings: ReminderSettings): ReminderSettings
     ...(from ? { from: formatTime(from) } : {}),
     ...(to ? { to: formatTime(to) } : {}),
   };
-  return { ...settings, meals, weigh, water };
+  const summaryTime = parseTime(settings.summary.time);
+  const summary = summaryTime
+    ? { ...settings.summary, time: formatTime(summaryTime) }
+    : settings.summary;
+  return { ...settings, meals, weigh, water, summary };
 }
 
 /** Meals whose time does not parse, among those that are switched on. */
@@ -137,6 +162,10 @@ export function invalidTimes(meals: Record<Meal, MealReminder>): Meal[] {
 /** Whether the weigh-in reminder is on without a time that can be read. */
 export function weighTimeInvalid(weigh: WeighReminder): boolean {
   return weigh.on && !parseTime(weigh.time);
+}
+
+export function summaryTimeInvalid(summary: SummaryReminder): boolean {
+  return summary.on && !parseTime(summary.time);
 }
 
 /** What is wrong with the water reminder's times, if it is on; null when nothing is. */
@@ -256,6 +285,30 @@ export function planReminders(
         planned.push({ kind: 'water', id, localDate, at: when });
       }
     }
+  }
+  return planned;
+}
+
+/** A day summary notification; `today` tells whether its text can name today's numbers. */
+export interface PlannedSummary {
+  id: string;
+  localDate: LocalDate;
+  at: Date;
+  today: boolean;
+}
+
+/** Day summaries from today for SUMMARY_DAYS days, leaving out today's once its time has passed. */
+export function planSummaries(summary: SummaryReminder, now: Date): PlannedSummary[] {
+  const time = summary.on ? parseTime(summary.time) : null;
+  if (!time) return [];
+  const today = toLocalDate(now);
+  const planned: PlannedSummary[] = [];
+  for (let offset = 0; offset < SUMMARY_DAYS; offset++) {
+    const localDate = addDays(today, offset);
+    const [y, m, d] = localDate.split('-').map(Number);
+    const at = new Date(y, m - 1, d, time.hour, time.minute, 0, 0);
+    if (at <= now) continue;
+    planned.push({ id: `summary-${localDate}`, localDate, at, today: offset === 0 });
   }
   return planned;
 }

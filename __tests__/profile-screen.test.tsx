@@ -118,6 +118,18 @@ describe('ProfileScreen', () => {
     expect(await screen.findByText('Цель 76 кг достигнута')).toBeTruthy();
   });
 
+  it('shows the share of the way to the target since the first weighing', async () => {
+    await saveProfile(db, { ...base, goal: 'lose', targetWeightKg: 72 });
+    await setWeightForDay(db, TEST_USER, 82, addDays(today, -30));
+    await setWeightForDay(db, TEST_USER, 78, today);
+    await renderWithApp(<ProfileScreen />, db);
+
+    expect(await screen.findByText('Цель: 72 кг, осталось 6 кг')).toBeTruthy();
+    const done = screen.getByTestId('weight-goal-done');
+    expect(done.props.accessibilityLabel).toBe('Пройдено 40% пути от первого взвешивания (82 кг)');
+    expect(done).toHaveTextContent('Пройдено 40% пути от первого взвешивания (82 кг)');
+  });
+
   it('logs a new weight and recalculates a calculated norm', async () => {
     await saveProfile(db, base);
     await setWeightForDay(db, TEST_USER, 80, addDays(today, -1));

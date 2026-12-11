@@ -10,6 +10,7 @@ import {
 } from '@/domain/nutrition';
 import { numToInput, parseNumber } from '@/lib/format';
 import type { FoodRef } from '@/lib/food-ref';
+import { normalizeSearch } from '@/lib/search';
 import type { FoodInput, PortionInput } from '@/repositories/foods';
 import type { LabelReading } from '@/services/photo/parse';
 
@@ -198,6 +199,20 @@ export function applyLabel(draft: FoodDraft, label: LabelReading): FoodDraft {
     sugar: extraToInput('sugar', label.sugar),
     salt: extraToInput('salt', label.salt),
   };
+}
+
+/**
+ * Whether a food saved as a new one from the editor would be named like the one it came
+ * from: same name and producer, ignoring case, ё and extra spaces.
+ */
+export function sameFoodName(
+  a: Pick<FoodDraft, 'name' | 'brand'>,
+  b: Pick<FoodDraft, 'name' | 'brand'>,
+) {
+  return (
+    normalizeSearch(a.name) === normalizeSearch(b.name) &&
+    normalizeSearch(a.brand) === normalizeSearch(b.brand)
+  );
 }
 
 export type FoodErrorCode =
