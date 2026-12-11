@@ -191,12 +191,13 @@ export function streak(loggedDates: LocalDate[], today: LocalDate): Streak {
 export const TOP_FOODS_LIMIT = 5;
 
 export interface TopFood {
-  /** The food reference, or the normalized name for entries without a food. */
+  /** The food reference, or "name:" and the normalized name for entries without one. */
   key: string;
   /** The name of the latest entry, so a renamed food shows its current name. */
   name: string;
-  kcal: number;
-  /** Part of all the period's calories, 0 to 1. */
+  /** Kilocalories or grams of protein, by what the list is ranked on. */
+  value: number;
+  /** Part of the whole period's amount, 0 to 1. */
   share: number;
   /** How many entries were added up. */
   entries: number;
@@ -204,39 +205,44 @@ export interface TopFood {
 
 export interface TopFoods {
   items: TopFood[];
-  /** Calories of every entry in the period, the base of the shares. */
-  totalKcal: number;
+  /** The amount in every entry of the period, the base of the shares. */
+  total: number;
 }
 
+/** What the top foods are ranked on: calories or protein. */
+export type TopFoodsBy = 'kcal' | 'protein';
+
 /**
- * The foods that gave the most calories in a period. Entries of the same food add up through
- * its reference; entries without one (quick calories, photo dishes, typed by hand) add up by
- * name. Entries are expected oldest first, as `listEntriesBetween` returns them.
+ * The foods that gave the most calories (or protein) in a period. Entries of the same food add
+ * up through its reference; entries without one (quick calories, photo dishes, typed by hand)
+ * add up by name. Entries are expected oldest first, as `listEntriesBetween` returns them.
  */
 export function topFoods(
-  entries: { foodRef: string | null; name: string; kcal: number }[],
+  entries: { foodRef: string | null; name: string; kcal: number; protein: number }[],
   limit: number = TOP_FOODS_LIMIT,
+  by: TopFoodsBy = 'kcal',
 ): TopFoods {
   const groups = new Map<string, Omit<TopFood, 'share'>>();
-  let totalKcal = 0;
+  let total = 0;
   for (const e of entries) {
-    if (!(e.kcal > 0)) continue;
-    totalKcal += e.kcal;
+    const amount = e[by];
+    if (!(amount > 0)) continue;
+    total += amount;
     const key = e.foodRef ?? `name:${normalizeSearch(e.name)}`;
     const group = groups.get(key);
     if (group) {
-      group.kcal += e.kcal;
+      group.value += amount;
       group.entries++;
       group.name = e.name;
     } else {
-      groups.set(key, { key, name: e.name, kcal: e.kcal, entries: 1 });
+      groups.set(key, { key, name: e.name, value: amount, entries: 1 });
     }
   }
   const items = [...groups.values()]
-    .sort((a, b) => b.kcal - a.kcal || a.name.localeCompare(b.name, 'ru'))
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru'))
     .slice(0, limit)
-    .map((g) => ({ ...g, share: g.kcal / totalKcal }));
-  return { items, totalKcal };
+    .map((g) => ({ ...g, share: g.value / total }));
+  return { items, total };
 }
 
 export interface MealShare {
