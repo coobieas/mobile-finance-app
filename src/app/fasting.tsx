@@ -15,6 +15,7 @@ import type { Fast } from '@/db/schema';
 import {
   FAST_PLANS,
   fastState,
+  fastSummary,
   formatClock,
   lastPlan,
   parseStartTime,
@@ -289,6 +290,7 @@ function History({ fasts }: { fasts: Fast[] }) {
       {remove.isError ? (
         <AppText style={{ color: c.danger }}>{t('common.saveError')}</AppText>
       ) : null}
+      <FastSummaryCard fasts={fasts} />
       {fasts.length === 0 ? (
         <AppText variant="muted">{t('fasting.none')}</AppText>
       ) : (
@@ -323,6 +325,27 @@ function History({ fasts }: { fasts: Fast[] }) {
         </Card>
       )}
     </>
+  );
+}
+
+/** Count, reached targets, average and longest of the journal's fasts. */
+function FastSummaryCard({ fasts }: { fasts: Fast[] }) {
+  const { t } = useTranslation();
+  const duration = useDuration();
+  const summary = fastSummary(fasts);
+  if (!summary) return null;
+  const values = {
+    count: summary.count,
+    reached: summary.reached,
+    average: duration(splitDuration(summary.averageMs)),
+    longest: duration(splitDuration(summary.longestMs)),
+  };
+  return (
+    <Card accessible accessibilityLabel={t('fasting.summaryLabel', values)} testID="fast-summary">
+      <AppText>{t('fasting.summaryCount', values)}</AppText>
+      <AppText variant="muted">{t('fasting.summaryAverage', values)}</AppText>
+      <AppText variant="muted">{t('fasting.summaryLongest', values)}</AppText>
+    </Card>
   );
 }
 
