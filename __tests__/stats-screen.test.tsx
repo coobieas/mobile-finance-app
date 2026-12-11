@@ -97,6 +97,21 @@ describe('StatsScreen', () => {
     expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
   });
 
+  it('shows protein, fat or carbs by day against their targets', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1700);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByLabelText('Вчера: 1700 ккал')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Белки по дням' }));
+    expect(await screen.findByLabelText('Вчера: 100 г белков')).toBeTruthy();
+    expect(screen.getByText('100 г')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Углеводы по дням' }));
+    expect(await screen.findByLabelText('Вчера: 200 г углеводов')).toBeTruthy();
+    // The period average above stays in calories.
+    expect(screen.getByTestId('average-kcal')).toHaveTextContent('1700 ккал');
+  });
+
   describe('this week', () => {
     beforeEach(() => {
       // Only the clock is fake: Wednesday, 9 December 2026, noon.

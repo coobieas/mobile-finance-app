@@ -496,7 +496,26 @@
     "daysIncompleteHint": "* За этот день записано не всё, в средние значения он не входит.",
     "dayValue": "{{kcal}} ккал",
     "dayValueIncomplete": "{{kcal}} ккал*",
-    "dayIncomplete": "{{kcal}} ккал, записано не всё",
+    "dayGrams": "{{value}} г",
+    "dayGramsIncomplete": "{{value}} г*",
+    "dayGramsLabel": {
+      "protein": "{{value}} г белков",
+      "fat": "{{value}} г жиров",
+      "carbs": "{{value}} г углеводов"
+    },
+    "dayMetric": {
+      "kcal": "Ккал",
+      "protein": "Белки",
+      "fat": "Жиры",
+      "carbs": "Углеводы"
+    },
+    "dayMetricLabel": {
+      "kcal": "Калории по дням",
+      "protein": "Белки по дням",
+      "fat": "Жиры по дням",
+      "carbs": "Углеводы по дням"
+    },
+    "incompleteSuffix": ", записано не всё",
     "dayEmpty": "нет записей",
     "daysNone": "За этот период в дневнике пока нет записей.",
     "dayLabel": "{{day}}: {{value}}",

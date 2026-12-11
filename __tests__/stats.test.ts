@@ -6,6 +6,7 @@ import {
   eatingWindow,
   fillPeriod,
   incompleteDates,
+  metricTarget,
   mealShares,
   periodRange,
   previousPeriodRange,
@@ -115,6 +116,16 @@ describe('statistics model', () => {
   it('keeps the target mark in place unless a day goes past the scale', () => {
     expect(barScale([day(TODAY, 1500)], 2000)).toBe(2500);
     expect(barScale([day(TODAY, 3000)], 2000)).toBe(3000);
+  });
+
+  it('scales macro bars by grams against the macro target', () => {
+    const profile = { targetKcal: 2000, proteinG: 110, fatG: 60, carbsG: 220 };
+    expect(metricTarget(profile, 'kcal')).toBe(2000);
+    expect(metricTarget(profile, 'protein')).toBe(110);
+    expect(metricTarget(profile, 'carbs')).toBe(220);
+    // day(…, 3000) has 150 g of protein: past 110 × 1.25, so the scale reaches it.
+    expect(barScale([day(TODAY, 3000)], 110, 'protein')).toBe(150);
+    expect(barScale([day(TODAY, 1000)], 60, 'fat')).toBe(75);
   });
 
   it('formats a compact day label', () => {

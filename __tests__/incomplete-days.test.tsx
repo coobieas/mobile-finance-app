@@ -134,6 +134,10 @@ describe('statistics without days logged only in part', () => {
     expect(screen.getByLabelText(/: 500 ккал, записано не всё$/)).toBeTruthy();
     expect(screen.getByText('500 ккал*')).toBeTruthy();
     expect(screen.getByText(/^\* За этот день записано не всё/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Белки по дням' }));
+    expect(await screen.findByText('100 г*')).toBeTruthy();
+    expect(screen.getAllByLabelText(/: 100 г белков, записано не всё$/)).toHaveLength(1);
   });
 
   it('shows no note while no day is marked', async () => {
