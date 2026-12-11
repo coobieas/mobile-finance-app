@@ -6,6 +6,7 @@ import ActivityScreen from '@/app/activity';
 import DiaryScreen from '@/app/index';
 import ProfileScreen from '@/app/profile';
 import {
+  activitySummary,
   burnedKcal,
   dayTarget,
   emptyActivityDraft,
@@ -105,6 +106,17 @@ describe('activity repository', () => {
     expect(await listDailyActivity(db, 'u', '2026-12-03', '2026-12-03')).toEqual([
       { localDate: '2026-12-03', kcal: 150 },
     ]);
+  });
+});
+
+describe('activity summary', () => {
+  it('counts the days with activity and averages only those', () => {
+    expect(activitySummary([])).toEqual({ activeDays: 0, totalKcal: 0, averageKcal: null });
+    expect(activitySummary([{ kcal: 300 }, { kcal: 0 }, { kcal: 101 }])).toEqual({
+      activeDays: 2,
+      totalKcal: 401,
+      averageKcal: 201,
+    });
   });
 });
 

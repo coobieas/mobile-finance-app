@@ -8,6 +8,7 @@ import {
   useEntriesBetween,
   useLatestWeight,
   useProfile,
+  useActivityBetween,
   useWaterBetween,
   useWeightsBetween,
 } from '@/data/hooks';
@@ -45,6 +46,7 @@ import {
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
+import { activitySummary } from '@/features/activity/model';
 import { SharePeriod } from '@/features/export/SharePeriod';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
@@ -119,6 +121,7 @@ function Stats({ profile }: { profile: Profile }) {
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
           <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
+          <ActivityStatsCard from={from} to={to} total={days.length} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
@@ -562,6 +565,32 @@ function WaterStatsCard({
           style={styles.start}
         />
       ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Burned kcal of the period, the days with activity and the average of those days. Hidden for a
+ * period without activity, so people who do not log workouts see nothing new.
+ */
+function ActivityStatsCard({ from, to, total }: { from: LocalDate; to: LocalDate; total: number }) {
+  const { t } = useTranslation();
+  const activity = useActivityBetween(from, to);
+  const summary = activitySummary(activity.data ?? []);
+  if (!activity.isSuccess || summary.activeDays === 0) return null;
+  return (
+    <Card testID="activity-stats">
+      <View accessible accessibilityLabel={t('stats.activity.label', { kcal: summary.totalKcal })}>
+        <AppText variant="caption">{t('stats.activity.title')}</AppText>
+        <AppText variant="big">{t('stats.activity.total', { kcal: summary.totalKcal })}</AppText>
+      </View>
+      <AppText variant="muted">
+        {t('stats.activity.days', { active: summary.activeDays, total })}
+      </AppText>
+      <AppText variant="muted">
+        {t('stats.activity.average', { kcal: summary.averageKcal })}
+      </AppText>
+      <AppText variant="caption">{t('stats.activity.hint')}</AppText>
     </Card>
   );
 }

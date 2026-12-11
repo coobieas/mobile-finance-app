@@ -958,6 +958,16 @@ export function useActivities(date: LocalDate) {
   });
 }
 
+/** Burned kcal per day from `from` to `to`, oldest first; days without activity left out. */
+export function useActivityBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...queryKeys.activityAll(userId), 'between', from, to],
+    queryFn: () => listDailyActivity(db, userId, from, to),
+  });
+}
+
 /** One activity for the editor; null when it was deleted. */
 export function useActivity(id: string) {
   const db = useDb();
