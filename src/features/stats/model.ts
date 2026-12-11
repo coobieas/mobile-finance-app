@@ -102,12 +102,24 @@ export function withoutDays<T extends { localDate: LocalDate }>(
   return days.size === 0 ? [...entries] : entries.filter((e) => !days.has(e.localDate));
 }
 
+/** What the day bars show: calories, or grams of one macronutrient. */
+export const dayMetrics = ['kcal', 'protein', 'fat', 'carbs'] as const;
+export type DayMetric = (typeof dayMetrics)[number];
+
+/** The norm a day bar is compared with: the calorie norm or the macro target in grams. */
+export function metricTarget(
+  profile: { targetKcal: number; proteinG: number; fatG: number; carbsG: number },
+  metric: DayMetric,
+): number {
+  return metric === 'kcal' ? profile.targetKcal : profile[`${metric}G`];
+}
+
 /**
  * Upper end of the day bars' scale: a quarter above the target, or the biggest day if that is
  * higher, so the target mark stays put while the period has no extreme days.
  */
-export function barScale(days: DayTotals[], targetKcal: number): number {
-  return Math.max(targetKcal * 1.25, ...days.map((d) => d.kcal), 1);
+export function barScale(days: DayTotals[], target: number, metric: DayMetric = 'kcal'): number {
+  return Math.max(target * 1.25, ...days.map((d) => d[metric]), 1);
 }
 
 export interface WeightPoint {
