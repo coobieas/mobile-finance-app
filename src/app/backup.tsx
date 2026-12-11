@@ -80,7 +80,8 @@ export default function BackupScreen() {
         summary.sets +
         summary.measurements +
         summary.fasts +
-        summary.notes >
+        summary.notes +
+        summary.incompleteDays >
         0);
 
   return (

@@ -90,7 +90,7 @@ describe('StatsScreen', () => {
     expect(await screen.findByTestId('average-kcal')).toHaveTextContent('1800 ккал');
     expect(screen.getByText('Норма 2000 ккал · на 200 ккал меньше нормы')).toBeTruthy();
     expect(screen.getByText('Дней с записями: 3 из 7')).toBeTruthy();
-    expect(screen.getByText(/Учтены полные дни с записями: 2\./)).toBeTruthy();
+    expect(screen.getByText(/Учтены законченные дни с записями: 2\./)).toBeTruthy();
     expect(screen.getByLabelText('Сегодня: 400 ккал')).toBeTruthy();
     expect(screen.getByLabelText('Вчера: 1700 ккал')).toBeTruthy();
     expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(4);

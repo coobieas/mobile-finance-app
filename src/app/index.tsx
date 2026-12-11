@@ -34,6 +34,7 @@ import { BackupReminder } from '@/features/backup/BackupStatus';
 import { ShareDay } from '@/features/export/ShareDay';
 import { FastBanner } from '@/features/fasting/FastBanner';
 import { DayExtras } from '@/features/nutrients/DayExtras';
+import { IncompleteDay } from '@/features/stats/IncompleteDay';
 import { waterAmount } from '@/features/water/model';
 import { formatDay, formatNum, relativeDay } from '@/lib/format';
 import { addDays, type LocalDate } from '@/lib/local-date';
@@ -102,6 +103,7 @@ function Diary({ profile }: { profile: Profile }) {
       />
       <WaterCard date={date} goalMl={profile.waterGoalMl} glassMl={profile.waterGlassMl} />
       <NoteCard date={date} />
+      <IncompleteDay date={date} hasEntries={entries.length > 0} />
       <ShareDay
         date={date}
         entries={entries}

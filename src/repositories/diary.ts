@@ -7,6 +7,7 @@ import { newId, nowIso } from '@/lib/id';
 import { fromLocalDate, toLocalDate, type LocalDate } from '@/lib/local-date';
 import { normalizeSearch } from '@/lib/search';
 
+import { listIncompleteDays } from './incomplete-days';
 import type { Db } from './types';
 
 type ExtraColumns = 'fiber' | 'sugar' | 'salt';
@@ -226,9 +227,17 @@ export interface DayTotals {
   fat: number;
   carbs: number;
   entries: number;
+  /**
+   * true when the person marked the day as logged only in part; statistics then leave it out
+   * of averages. Missing means not marked.
+   */
+  incomplete?: boolean;
 }
 
-/** Per-day totals for the days in [from, to] that have entries, oldest first. */
+/**
+ * Per-day totals for the days in [from, to] that have entries, oldest first, with the days the
+ * person marked as logged only in part flagged.
+ */
 export async function listDailyTotals(
   db: Db,
   userId: string,
@@ -237,7 +246,7 @@ export async function listDailyTotals(
 ): Promise<DayTotals[]> {
   const total = (column: AnySQLiteColumn) =>
     sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
-  return db
+  const rows = await db
     .select({
       localDate: diaryEntries.localDate,
       kcal: total(diaryEntries.kcal),
@@ -258,6 +267,8 @@ export async function listDailyTotals(
     .groupBy(diaryEntries.localDate)
     .orderBy(asc(diaryEntries.localDate))
     .all();
+  const marked = new Set(await listIncompleteDays(db, userId, from, to));
+  return rows.map((d) => (marked.has(d.localDate) ? { ...d, incomplete: true } : d));
 }
 
 /** At most this many entries come back from a diary search. */

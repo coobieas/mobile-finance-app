@@ -134,6 +134,11 @@ export default function CalendarScreen() {
               : t('calendar.summaryDays', { days: summary.loggedDays })}
         </AppText>
       ) : null}
+      {totals.isSuccess && summary.incompleteDays > 0 ? (
+        <AppText variant="caption" testID="month-incomplete">
+          {t('stats.incompleteDays', { n: summary.incompleteDays })}
+        </AppText>
+      ) : null}
       <AppText variant="caption">{t('calendar.hint')}</AppText>
       <Button title={t('calendar.today')} variant="secondary" onPress={() => pick(today)} />
     </ScrollView>
