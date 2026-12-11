@@ -6,7 +6,7 @@ import {
   THEME_META_KEY,
   type ThemePreference,
 } from '@/features/appearance/model';
-import type { ActivityValues } from '@/features/activity/model';
+import { recentActivities, type ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
   BACKUP_SAVED_META_KEY,
@@ -25,9 +25,15 @@ import {
   getActivity,
   listActivities,
   listDailyActivity,
+  listLatestActivities,
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
+import {
+  isDayIncomplete,
+  listIncompleteDays,
+  setDayIncomplete,
+} from '@/repositories/incomplete-days';
 import { getNote, listNotesBetween, searchNotes, setNote } from '@/repositories/notes';
 import {
   deleteFast,
@@ -42,6 +48,8 @@ import {
   deleteMealSet,
   listMealSets,
   saveMealSet,
+  updateMealSet,
+  type EditedSetItem,
 } from '@/repositories/meal-sets';
 import type { MeasureValues } from '@/features/measurements/model';
 import {
@@ -152,6 +160,9 @@ export const queryKeys = {
   /** Under the diary key, so any change to entries refreshes the results. */
   diarySearch: (userId: string, query: string) => ['diary', userId, 'search', query] as const,
   lastMeal: (userId: string) => ['diary', userId, 'last-meal'] as const,
+  /** Under the diary key, as day totals carry the mark too. */
+  incompleteDay: (userId: string, date: LocalDate) =>
+    ['diary', userId, 'incomplete', date] as const,
   /** Under the diary key, as the first entry's day is part of it. */
   backupState: (userId: string) => ['diary', userId, 'backup'] as const,
   foodsAll: (userId: string) => ['foods', userId] as const,
@@ -181,6 +192,7 @@ export const queryKeys = {
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
   activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
   activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
+  recentActivities: (userId: string) => ['activity', userId, 'recent'] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
 };
 
@@ -806,6 +818,7 @@ export function useDiaryExport() {
       activity: DayActivity[];
       measurements: Measurement[];
       notes: DayNote[];
+      incomplete: LocalDate[];
     }> => ({
       entries: await listEntriesBetween(db, userId, from ?? FIRST_DAY, to),
       weights: await listWeightsBetween(db, userId, from ?? FIRST_DAY, to),
@@ -813,6 +826,7 @@ export function useDiaryExport() {
       activity: await listDailyActivity(db, userId, from ?? FIRST_DAY, to),
       measurements: await listMeasurementsBetween(db, userId, from ?? FIRST_DAY, to),
       notes: await listNotesBetween(db, userId, from ?? FIRST_DAY, to),
+      incomplete: await listIncompleteDays(db, userId, from ?? FIRST_DAY, to),
     }),
   });
 }
@@ -944,6 +958,16 @@ export function useActivities(date: LocalDate) {
   });
 }
 
+/** Burned kcal per day from `from` to `to`, oldest first; days without activity left out. */
+export function useActivityBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...queryKeys.activityAll(userId), 'between', from, to],
+    queryFn: () => listDailyActivity(db, userId, from, to),
+  });
+}
+
 /** One activity for the editor; null when it was deleted. */
 export function useActivity(id: string) {
   const db = useDb();
@@ -952,6 +976,16 @@ export function useActivity(id: string) {
     queryKey: queryKeys.activity(userId, id),
     queryFn: () => getActivity(db, id),
     enabled: id !== '',
+  });
+}
+
+/** Distinct recent workouts, newest first, to fill the new-activity form with one tap. */
+export function useRecentActivities() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.recentActivities(userId),
+    queryFn: async () => recentActivities(await listLatestActivities(db, userId)),
   });
 }
 
@@ -1037,6 +1071,18 @@ export function useSaveMealSet() {
   return useMutation({
     mutationFn: ({ name, entries }: { name: string; entries: DiaryEntry[] }) =>
       saveMealSet(db, userId, name, entries),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
+  });
+}
+
+/** Saves a set's new name and the foods left in it, with their weights. */
+export function useUpdateMealSet() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name, items }: { id: string; name: string; items: EditedSetItem[] }) =>
+      updateMealSet(db, id, name, items),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mealSets(userId) }),
   });
 }
@@ -1171,6 +1217,28 @@ export function useDayNote(date: LocalDate) {
 }
 
 /** Writes a day's note; null text removes it. */
+/** Whether the day is marked as logged only in part. */
+export function useDayIncomplete(date: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.incompleteDay(userId, date),
+    queryFn: () => isDayIncomplete(db, userId, date),
+  });
+}
+
+/** Marks a day as logged only in part, or takes the mark off; statistics follow at once. */
+export function useSetDayIncomplete() {
+  const db = useDb();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ date, incomplete }: { date: LocalDate; incomplete: boolean }) =>
+      setDayIncomplete(db, userId, date, incomplete),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.diaryAll(userId) }),
+  });
+}
+
 export function useSaveNote() {
   const db = useDb();
   const userId = useUserId();

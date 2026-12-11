@@ -226,6 +226,7 @@ export default function FoodSearchScreen() {
                 value={s}
                 first={i === 0}
                 onAdd={() => addSetToMeal(s)}
+                onEdit={() => router.push({ pathname: '/meal-set-edit', params: { id: s.set.id } })}
                 onDelete={() => confirmDeleteSet(s)}
               />
             ))}

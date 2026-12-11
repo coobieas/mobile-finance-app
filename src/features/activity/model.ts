@@ -1,5 +1,6 @@
 import type { ActivityLog } from '@/db/schema';
 import { numToInput, parseNumber } from '@/lib/format';
+import { normalizeSearch } from '@/lib/search';
 
 export interface ActivityDraft {
   name: string;
@@ -70,4 +71,56 @@ export function dayTarget(
   burned: number,
 ): number {
   return profile.activityToTarget ? profile.targetKcal + burned : profile.targetKcal;
+}
+
+/** How many recent workouts the new-activity form offers. */
+export const RECENT_ACTIVITY_LIMIT = 5;
+
+export type RecentActivity = Pick<ActivityLog, 'name' | 'kcal' | 'minutes'>;
+
+/**
+ * Distinct workouts from `rows` (newest first), for filling the form with one tap: the same
+ * name (case and ё ignored), kcal and time count once, at its latest spelling.
+ */
+export function recentActivities(
+  rows: readonly RecentActivity[],
+  limit: number = RECENT_ACTIVITY_LIMIT,
+): RecentActivity[] {
+  const seen = new Set<string>();
+  const result: RecentActivity[] = [];
+  for (const row of rows) {
+    const key = `${normalizeSearch(row.name.trim())}|${row.kcal}|${row.minutes ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ name: row.name, kcal: row.kcal, minutes: row.minutes });
+    if (result.length >= limit) break;
+  }
+  return result;
+}
+
+/** The form filled from a recent workout. */
+export const draftFromRecent = (a: RecentActivity): ActivityDraft => ({
+  name: a.name,
+  kcal: numToInput(a.kcal),
+  minutes: numToInput(a.minutes),
+});
+
+export interface ActivitySummary {
+  /** Days of the period with at least one activity. */
+  activeDays: number;
+  /** Burned kcal in the whole period. */
+  totalKcal: number;
+  /** Burned kcal on an average day with activity, rounded; null without such days. */
+  averageKcal: number | null;
+}
+
+/** The period's activity from its per-day burned kcal (days without activity left out). */
+export function activitySummary(days: readonly { kcal: number }[]): ActivitySummary {
+  const active = days.filter((d) => d.kcal > 0);
+  const totalKcal = active.reduce((sum, d) => sum + d.kcal, 0);
+  return {
+    activeDays: active.length,
+    totalKcal,
+    averageKcal: active.length > 0 ? Math.round(totalKcal / active.length) : null,
+  };
 }

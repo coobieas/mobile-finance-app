@@ -8,6 +8,11 @@ import { exportBackup, restoreBackup } from '@/repositories/backup';
 import { addEntry, deleteEntry, listEntriesByDate, updateEntry } from '@/repositories/diary';
 import { listFavoriteFoods, setFavorite } from '@/repositories/favorites';
 import { listMealSets, saveMealSet } from '@/repositories/meal-sets';
+import {
+  isDayIncomplete,
+  listIncompleteDays,
+  setDayIncomplete,
+} from '@/repositories/incomplete-days';
 import { listMeasurements, setMeasurementsForDay } from '@/repositories/measurements';
 import { getNote, setNote } from '@/repositories/notes';
 import {
@@ -137,6 +142,7 @@ describe('backup and restore', () => {
     const going = await startFast(oldPhone, OLD_PHONE, at(11), 18, at(11));
     await setFastNotify(oldPhone, going.id, true, at(12));
     await setNote(oldPhone, OLD_PHONE, '2026-12-03', 'День рождения', at(13));
+    await setDayIncomplete(oldPhone, OLD_PHONE, '2026-12-03', true, at(14));
 
     const summary = restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
 
@@ -151,8 +157,10 @@ describe('backup and restore', () => {
       measurements: 1,
       fasts: 2,
       notes: 1,
+      incompleteDays: 1,
       profile: true,
     });
+    expect(await isDayIncomplete(newPhone, NEW_PHONE, '2026-12-03')).toBe(true);
     expect(await getNote(newPhone, NEW_PHONE, '2026-12-03')).toMatchObject({
       text: 'День рождения',
     });
@@ -242,6 +250,25 @@ describe('backup and restore', () => {
     expect((await getNote(newPhone, NEW_PHONE, '2026-12-02'))?.text).toBe('Только на старом');
   });
 
+  it('keeps one mark per day and carries a taken-off mark over', async () => {
+    await setDayIncomplete(newPhone, NEW_PHONE, '2026-12-03', true, at(5));
+    await setDayIncomplete(oldPhone, OLD_PHONE, '2026-12-03', true, at(1));
+    await setDayIncomplete(oldPhone, OLD_PHONE, '2026-12-02', true, at(1));
+    const backup = await backupOf(oldPhone, OLD_PHONE);
+
+    expect(restoreBackup(newPhone, NEW_PHONE, backup).incompleteDays).toBe(1);
+    expect(await listIncompleteDays(newPhone, NEW_PHONE, '2026-12-01', '2026-12-31')).toEqual([
+      '2026-12-02',
+      '2026-12-03',
+    ]);
+
+    // Taken off on the old phone later: the same row, newer, so the mark goes here too.
+    await setDayIncomplete(oldPhone, OLD_PHONE, '2026-12-02', false, at(9));
+    restoreBackup(newPhone, NEW_PHONE, await backupOf(oldPhone, OLD_PHONE));
+    expect(await isDayIncomplete(newPhone, NEW_PHONE, '2026-12-02')).toBe(false);
+    expect(await isDayIncomplete(newPhone, NEW_PHONE, '2026-12-03')).toBe(true);
+  });
+
   it('leaves one fast going when both phones had one', async () => {
     const older = await startFast(newPhone, NEW_PHONE, at(0), 16, at(0));
     const newer = await startFast(oldPhone, OLD_PHONE, at(30), 18, at(30));
@@ -269,6 +296,7 @@ describe('backup and restore', () => {
       measurements: 0,
       fasts: 0,
       notes: 0,
+      incompleteDays: 0,
       profile: false,
     });
     expect(await newPhone.select().from(diaryEntries).all()).toHaveLength(1);

@@ -5,6 +5,7 @@ import StatsScreen from '@/app/stats';
 import { weekStart } from '@/features/stats/model';
 import { formatDayMonth, weekdayName } from '@/lib/format';
 import { addDays, fromLocalDate, toLocalDate } from '@/lib/local-date';
+import { addActivity, deleteActivity } from '@/repositories/activity';
 import { addEntry } from '@/repositories/diary';
 import { saveProfile, setActivityToTarget, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -90,11 +91,26 @@ describe('StatsScreen', () => {
     expect(await screen.findByTestId('average-kcal')).toHaveTextContent('1800 ккал');
     expect(screen.getByText('Норма 2000 ккал · на 200 ккал меньше нормы')).toBeTruthy();
     expect(screen.getByText('Дней с записями: 3 из 7')).toBeTruthy();
-    expect(screen.getByText(/Учтены полные дни с записями: 2\./)).toBeTruthy();
+    expect(screen.getByText(/Учтены законченные дни с записями: 2\./)).toBeTruthy();
     expect(screen.getByLabelText('Сегодня: 400 ккал')).toBeTruthy();
     expect(screen.getByLabelText('Вчера: 1700 ккал')).toBeTruthy();
     expect(screen.getAllByLabelText(/: нет записей$/)).toHaveLength(4);
     expect(screen.queryByText(/к норме не прибавляются/)).toBeNull();
+  });
+
+  it('shows protein, fat or carbs by day against their targets', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1700);
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByLabelText('Вчера: 1700 ккал')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Белки по дням' }));
+    expect(await screen.findByLabelText('Вчера: 100 г белков')).toBeTruthy();
+    expect(screen.getByText('100 г')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Углеводы по дням' }));
+    expect(await screen.findByLabelText('Вчера: 200 г углеводов')).toBeTruthy();
+    // The period average above stays in calories.
+    expect(screen.getByTestId('average-kcal')).toHaveTextContent('1700 ккал');
   });
 
   describe('this week', () => {
@@ -421,6 +437,37 @@ describe('StatsScreen', () => {
     await renderWithApp(<StatsScreen />, db);
     expect(await screen.findByTestId('average-kcal')).toBeTruthy();
     expect(screen.queryByTestId('water-stats')).toBeNull();
+  });
+
+  it('sums the activity of the period and averages the days with it', async () => {
+    const today = toLocalDate();
+    await addActivity(db, TEST_USER, today, { name: 'Бег', kcal: 300, minutes: 30 });
+    await addActivity(db, TEST_USER, today, { name: 'Йога', kcal: 100, minutes: null });
+    await addActivity(db, TEST_USER, addDays(today, -3), { name: 'Бег', kcal: 250, minutes: 25 });
+    const gone = await addActivity(db, TEST_USER, addDays(today, -2), {
+      name: 'Плавание',
+      kcal: 500,
+      minutes: 40,
+    });
+    await deleteActivity(db, gone.id);
+    await addActivity(db, TEST_USER, addDays(today, -20), { name: 'Бег', kcal: 350, minutes: 35 });
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByLabelText('Активность за период: сожжено 650 ккал')).toBeTruthy();
+    expect(screen.getByText('Дней с тренировками: 2 из 7')).toBeTruthy();
+    expect(screen.getByText('В среднем за день с тренировкой: 325 ккал')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '30 дней' }));
+    expect(await screen.findByLabelText('Активность за период: сожжено 1000 ккал')).toBeTruthy();
+    expect(screen.getByText('Дней с тренировками: 3 из 30')).toBeTruthy();
+    expect(screen.getByText('В среднем за день с тренировкой: 333 ккал')).toBeTruthy();
+  });
+
+  it('shows nothing about activity to people who do not log it', async () => {
+    await entry(addDays(toLocalDate(), -1), 1800);
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    expect(screen.queryByTestId('activity-stats')).toBeNull();
   });
 
   it('switches to 30 days', async () => {

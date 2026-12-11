@@ -9,18 +9,21 @@ import { useColors } from '@/ui/theme';
 import { setSummary } from './model';
 
 /**
- * A saved set in search: tapping it adds the foods, the cross beside it deletes the set.
- * Two sibling buttons rather than one inside the other, so a screen reader reaches both.
+ * A saved set in search: tapping it adds the foods, "Изменить" opens it for editing and the
+ * cross deletes it. Sibling buttons rather than one inside another, so a screen reader reaches
+ * each.
  */
 export function SetRow({
   value: { set, items },
   first,
   onAdd,
+  onEdit,
   onDelete,
 }: {
   value: MealSetWithItems;
   first: boolean;
   onAdd: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
@@ -45,6 +48,14 @@ export function SetRow({
         <AppText variant="caption" numberOfLines={2}>
           {t('sets.row', { names, kcal: kcalText })}
         </AppText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('sets.edit', { name: set.name })}
+        onPress={onEdit}
+        hitSlop={8}
+      >
+        <AppText style={{ color: c.primary }}>{t('sets.editShort')}</AppText>
       </Pressable>
       <Pressable
         accessibilityRole="button"

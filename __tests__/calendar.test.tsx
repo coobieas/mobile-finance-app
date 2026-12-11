@@ -6,6 +6,7 @@ import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/feature
 import { formatDay } from '@/lib/format';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addEntry } from '@/repositories/diary';
+import { setDayIncomplete } from '@/repositories/incomplete-days';
 import { setNote } from '@/repositories/notes';
 import type { Db } from '@/repositories/types';
 import { useSession } from '@/stores/session';
@@ -120,18 +121,25 @@ describe('CalendarScreen', () => {
     await log(first, 1800);
     await log(addDays(first, 1), 1500);
     await log(addDays(first, 1), 700);
+    // Logged only in part: a logged day, but not part of the average.
+    await log(addDays(first, 2), 300);
+    await setDayIncomplete(db, TEST_USER, addDays(first, 2), true);
     jest.mocked(useLocalSearchParams).mockReturnValue({ date: first });
     await renderWithApp(<CalendarScreen />, db);
 
     await waitFor(() =>
       expect(screen.getByTestId('month-summary')).toHaveTextContent(
-        'Дней с записями за месяц: 2. В среднем за законченный день: 2000 ккал.',
+        'Дней с записями за месяц: 3. В среднем за законченный день: 2000 ккал.',
       ),
+    );
+    expect(screen.getByTestId('month-incomplete')).toHaveTextContent(
+      'Дней, где записано не всё: 1. В средние значения они не входят.',
     );
     await fireEvent.press(screen.getByLabelText('Предыдущий месяц'));
     await waitFor(() =>
       expect(screen.getByTestId('month-summary')).toHaveTextContent('В этом месяце записей нет.'),
     );
+    expect(screen.queryByTestId('month-incomplete')).toBeNull();
   });
 
   it('marks days with a note', async () => {

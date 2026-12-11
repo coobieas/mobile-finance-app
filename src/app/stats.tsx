@@ -8,6 +8,7 @@ import {
   useEntriesBetween,
   useLatestWeight,
   useProfile,
+  useActivityBetween,
   useWaterBetween,
   useWeightsBetween,
 } from '@/data/hooks';
@@ -21,14 +22,17 @@ import {
 } from '@/domain/nutrition';
 import {
   barScale,
+  dayMetrics,
   eatingWindow,
   fillPeriod,
+  incompleteDates,
   periodRange,
   previousPeriodRange,
   periodValues,
   streak,
   STREAK_WINDOW_DAYS,
   mealShares,
+  metricTarget,
   summarize,
   topFoods,
   type TopFoodsBy,
@@ -37,9 +41,12 @@ import {
   weeklyAverages,
   weekStart,
   weightChart,
+  withoutDays,
+  type DayMetric,
   type Period,
   type PeriodSummary,
 } from '@/features/stats/model';
+import { activitySummary } from '@/features/activity/model';
 import { SharePeriod } from '@/features/export/SharePeriod';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
@@ -114,10 +121,11 @@ function Stats({ profile }: { profile: Profile }) {
           <StreakCard today={today} />
           <WeightCard profile={profile} from={from} to={to} />
           <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
+          <ActivityStatsCard from={from} to={to} total={days.length} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
-              <DayBars days={days} targetKcal={profile.targetKcal} today={today} />
+              <DayBars days={days} profile={profile} today={today} />
               <AppText variant="caption">{t('stats.daysHint')}</AppText>
               {profile.activityToTarget ? (
                 <AppText variant="caption">{t('stats.activityNote')}</AppText>
@@ -134,8 +142,8 @@ function Stats({ profile }: { profile: Profile }) {
                   <WeekdayBars days={days} today={today} targetKcal={profile.targetKcal} />
                 </>
               ) : null}
-              <MealSharesCard from={from} to={to} />
-              <EatingWindowCard from={from} to={to} today={today} />
+              <MealSharesCard from={from} to={to} skip={incompleteDates(days)} />
+              <EatingWindowCard from={from} to={to} today={today} skip={incompleteDates(days)} />
               <TopFoodsCard from={from} to={to} />
             </>
           ) : (
@@ -227,6 +235,11 @@ function Average({
       ) : (
         <AppText variant="muted">{t('stats.notEnough')}</AppText>
       )}
+      {summary.incompleteDays > 0 ? (
+        <AppText variant="caption" testID="incomplete-days">
+          {t('stats.incompleteDays', { n: summary.incompleteDays })}
+        </AppText>
+      ) : null}
       <AppText variant="caption">
         {t('stats.loggedDays', { logged: summary.loggedDays, total })}
       </AppText>
@@ -267,6 +280,11 @@ function WeekCard({ profile, today }: { profile: Profile; today: LocalDate }) {
       </AppText>
       {week.emptyDays > 0 ? (
         <AppText variant="caption">{t('stats.week.empty', { n: week.emptyDays })}</AppText>
+      ) : null}
+      {week.incompleteDays > 0 ? (
+        <AppText variant="caption">
+          {t('stats.week.incomplete', { n: week.incompleteDays })}
+        </AppText>
       ) : null}
       <AppText variant="caption">{t('stats.week.hint')}</AppText>
     </Card>
@@ -551,6 +569,32 @@ function WaterStatsCard({
   );
 }
 
+/**
+ * Burned kcal of the period, the days with activity and the average of those days. Hidden for a
+ * period without activity, so people who do not log workouts see nothing new.
+ */
+function ActivityStatsCard({ from, to, total }: { from: LocalDate; to: LocalDate; total: number }) {
+  const { t } = useTranslation();
+  const activity = useActivityBetween(from, to);
+  const summary = activitySummary(activity.data ?? []);
+  if (!activity.isSuccess || summary.activeDays === 0) return null;
+  return (
+    <Card testID="activity-stats">
+      <View accessible accessibilityLabel={t('stats.activity.label', { kcal: summary.totalKcal })}>
+        <AppText variant="caption">{t('stats.activity.title')}</AppText>
+        <AppText variant="big">{t('stats.activity.total', { kcal: summary.totalKcal })}</AppText>
+      </View>
+      <AppText variant="muted">
+        {t('stats.activity.days', { active: summary.activeDays, total })}
+      </AppText>
+      <AppText variant="muted">
+        {t('stats.activity.average', { kcal: summary.averageKcal })}
+      </AppText>
+      <AppText variant="caption">{t('stats.activity.hint')}</AppText>
+    </Card>
+  );
+}
+
 /** Percent of the period's calories; a sliver shows as "<1" rather than a misleading 0. */
 function percent(share: number): string {
   if (share === 0) return '0';
@@ -570,14 +614,17 @@ function EatingWindowCard({
   from,
   to,
   today,
+  skip,
 }: {
   from: LocalDate;
   to: LocalDate;
   today: LocalDate;
+  /** Days logged only in part: a missing dinner would move the window. */
+  skip: ReadonlySet<LocalDate>;
 }) {
   const { t } = useTranslation();
   const entries = useEntriesBetween(from, to);
-  const eating = eatingWindow(entries.data ?? [], today);
+  const eating = eatingWindow(withoutDays(entries.data ?? [], skip), today);
   if (!eating) return null;
   const span = eating.lastMinute - eating.firstMinute;
   const duration = (minutes: number) =>
@@ -608,11 +655,20 @@ function EatingWindowCard({
   );
 }
 
-function MealSharesCard({ from, to }: { from: LocalDate; to: LocalDate }) {
+function MealSharesCard({
+  from,
+  to,
+  skip,
+}: {
+  from: LocalDate;
+  to: LocalDate;
+  /** Days logged only in part: their missing meals would skew the shares. */
+  skip: ReadonlySet<LocalDate>;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const entries = useEntriesBetween(from, to);
-  const shares = mealShares(entries.data ?? []);
+  const shares = mealShares(withoutDays(entries.data ?? [], skip));
   if (!shares) return null;
 
   return (
@@ -711,76 +767,116 @@ function TopFoodsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
 }
 
 /**
- * One horizontal bar per day, newest first, on a shared scale with a mark at the target.
+ * One horizontal bar per day, newest first, on a shared scale with a mark at the target, for
+ * calories or, with the switch above, grams of protein, fat or carbs against their targets.
  * Each row is also the day's line in a table (date and number), so nothing relies on the bar.
  */
-function DayBars({
-  days,
-  targetKcal,
-  today,
-}: {
-  days: DayTotals[];
-  targetKcal: number;
-  today: string;
-}) {
+function DayBars({ days, profile, today }: { days: DayTotals[]; profile: Profile; today: string }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const setDate = useSession((s) => s.setSelectedDate);
-  const scale = barScale(days, targetKcal);
+  const [metric, setMetric] = useState<DayMetric>('kcal');
+  const target = metricTarget(profile, metric);
+  const scale = barScale(days, target, metric);
+  // "1700 ккал" or "85 г" next to the bar; the spoken label names the macro.
+  const shown = (amount: string, incomplete: boolean) =>
+    metric === 'kcal'
+      ? t(incomplete ? 'stats.dayValueIncomplete' : 'stats.dayValue', { kcal: amount })
+      : t(incomplete ? 'stats.dayGramsIncomplete' : 'stats.dayGrams', { value: amount });
+  const spoken = (amount: string) =>
+    metric === 'kcal'
+      ? t('stats.dayValue', { kcal: amount })
+      : t(`stats.dayGramsLabel.${metric}`, { value: amount });
 
   return (
-    <Card style={styles.days}>
-      {days.map((d) => {
-        const rel = relativeDay(d.localDate, today);
-        const label = rel ? t(`days.${rel}`) : formatShortDay(d.localDate, i18n.language);
-        const value = d.entries > 0 ? t('stats.dayValue', { kcal: formatNum(d.kcal) }) : null;
-        return (
-          <Pressable
-            key={d.localDate}
-            accessibilityRole="button"
-            accessibilityLabel={t('stats.dayLabel', {
-              day: label,
-              value: value ?? t('stats.dayEmpty'),
-            })}
-            onPress={() => {
-              setDate(d.localDate);
-              router.dismissTo('/');
-            }}
-            style={({ pressed }) => [styles.day, pressed && { opacity: 0.6 }]}
-          >
-            <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
-              {label}
-            </AppText>
-            <KcalBar kcal={d.kcal} scale={scale} targetKcal={targetKcal} />
-            <AppText
-              variant="caption"
-              style={[styles.dayValue, value ? { color: c.text } : null]}
-              numberOfLines={1}
+    <>
+      <Segmented
+        options={dayMetrics.map((value) => ({
+          value,
+          label: t(`stats.dayMetric.${value}`),
+          accessibilityLabel: t(`stats.dayMetricLabel.${value}`),
+        }))}
+        value={metric}
+        onChange={setMetric}
+      />
+      <Card style={styles.days}>
+        {days.map((d) => {
+          const rel = relativeDay(d.localDate, today);
+          const label = rel ? t(`days.${rel}`) : formatShortDay(d.localDate, i18n.language);
+          const amount = formatNum(d[metric]);
+          const incomplete = !!d.incomplete;
+          const value = d.entries === 0 ? null : shown(amount, incomplete);
+          return (
+            <Pressable
+              key={d.localDate}
+              accessibilityRole="button"
+              accessibilityLabel={t('stats.dayLabel', {
+                day: label,
+                value:
+                  d.entries === 0
+                    ? t('stats.dayEmpty')
+                    : spoken(amount) + (incomplete ? t('stats.incompleteSuffix') : ''),
+              })}
+              onPress={() => {
+                setDate(d.localDate);
+                router.dismissTo('/');
+              }}
+              style={({ pressed }) => [styles.day, pressed && { opacity: 0.6 }]}
             >
-              {value ?? '—'}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </Card>
+              <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
+                {label}
+              </AppText>
+              <AmountBar value={d[metric]} scale={scale} target={target} faded={incomplete} />
+              <AppText
+                variant="caption"
+                style={[styles.dayValue, value ? { color: c.text } : null]}
+                numberOfLines={1}
+              >
+                {value ?? '—'}
+              </AppText>
+            </Pressable>
+          );
+        })}
+        {days.some((d) => d.incomplete && d.entries > 0) ? (
+          <AppText variant="caption" style={styles.daysNote}>
+            {t('stats.daysIncompleteHint')}
+          </AppText>
+        ) : null}
+      </Card>
+    </>
   );
 }
 
-/** A day's calories as a bar on a shared scale, with a mark at the target. */
-function KcalBar({ kcal, scale, targetKcal }: { kcal: number; scale: number; targetKcal: number }) {
+/**
+ * A day's amount (calories or grams) as a bar on a shared scale, with a mark at the target. A
+ * faded bar is a day logged only in part; the number next to it says so too, so the fading is
+ * never the only sign.
+ */
+function AmountBar({
+  value,
+  scale,
+  target,
+  faded = false,
+}: {
+  value: number;
+  scale: number;
+  target: number;
+  faded?: boolean;
+}) {
   const c = useColors();
   return (
     <View style={[styles.track, { backgroundColor: c.track }]}>
-      {kcal > 0 ? (
+      {value > 0 ? (
         <View
-          style={[styles.fill, { width: `${(kcal / scale) * 100}%`, backgroundColor: c.primary }]}
+          style={[
+            styles.fill,
+            { width: `${(value / scale) * 100}%`, backgroundColor: c.primary },
+            faded && styles.faded,
+          ]}
         />
       ) : null}
       <View
-        style={[
-          styles.targetMark,
-          { left: `${(targetKcal / scale) * 100}%`, backgroundColor: c.text },
-        ]}
+        style={[styles.targetMark, { left: `${(target / scale) * 100}%`, backgroundColor: c.text }]}
       />
     </View>
   );
@@ -830,7 +926,7 @@ function WeekBars({
               <AppText variant="caption" style={styles.dayLabel} numberOfLines={1}>
                 {t('stats.weeks.start', { day: formatShortDate(w.from, i18n.language) })}
               </AppText>
-              <KcalBar kcal={w.kcal ?? 0} scale={scale} targetKcal={targetKcal} />
+              <AmountBar value={w.kcal ?? 0} scale={scale} target={targetKcal} />
               <AppText
                 variant="caption"
                 style={[styles.dayValue, value ? { color: c.text } : null]}
@@ -890,7 +986,7 @@ function WeekdayBars({
               <AppText variant="caption" style={styles.weekdayLabel}>
                 {weekdayName(a.weekday, i18n.language, 'short')}
               </AppText>
-              <KcalBar kcal={a.kcal ?? 0} scale={scale} targetKcal={targetKcal} />
+              <AmountBar value={a.kcal ?? 0} scale={scale} target={targetKcal} />
               <AppText
                 variant="caption"
                 style={[styles.dayValue, value ? { color: c.text } : null]}
@@ -936,6 +1032,8 @@ const styles = StyleSheet.create({
   },
   targetMark: { position: 'absolute', width: 2, height: BAR * 2, marginLeft: -1 },
   dayValue: { width: 84, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  daysNote: { marginTop: 6, marginBottom: 2 },
+  faded: { opacity: 0.4 },
   topFoods: { gap: 14 },
   topFood: { gap: 4 },
   topFoodLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

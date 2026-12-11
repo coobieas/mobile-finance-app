@@ -272,6 +272,22 @@ export const dayNotes = sqliteTable(
   (t) => [index('day_notes_user_date_idx').on(t.userId, t.localDate)],
 );
 
+/**
+ * A diary day the person marked as logged only in part (a forgotten dinner, a day out). One
+ * live row per day; unmarking soft-deletes it. Such days stay in the diary but are left out
+ * of the statistics' averages, as their totals are lower than what was eaten.
+ */
+export const incompleteDays = sqliteTable(
+  'incomplete_days',
+  {
+    ...base,
+    userId: text('user_id').notNull(),
+    /** YYYY-MM-DD in the user's time zone. */
+    localDate: text('local_date').notNull(),
+  },
+  (t) => [index('incomplete_days_user_date_idx').on(t.userId, t.localDate)],
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type WeightLog = typeof weightLogs.$inferSelect;
 export type Food = typeof foods.$inferSelect;
@@ -286,6 +302,7 @@ export type MealSetItem = typeof mealSetItems.$inferSelect;
 export type Measurement = typeof measurements.$inferSelect;
 export type Fast = typeof fasts.$inferSelect;
 export type DayNote = typeof dayNotes.$inferSelect;
+export type IncompleteDay = typeof incompleteDays.$inferSelect;
 export type Meal = (typeof mealValues)[number];
 export const isMeal = (value: unknown): value is Meal =>
   typeof value === 'string' && (mealValues as readonly string[]).includes(value);

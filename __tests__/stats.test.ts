@@ -5,6 +5,8 @@ import {
   barScale,
   eatingWindow,
   fillPeriod,
+  incompleteDates,
+  metricTarget,
   mealShares,
   periodRange,
   previousPeriodRange,
@@ -16,9 +18,11 @@ import {
   weekdayAverages,
   weeklyAverages,
   weekStart,
+  withoutDays,
 } from '@/features/stats/model';
 import { formatShortDate, formatShortDay, weekdayName } from '@/lib/format';
 import { addEntry, deleteEntry, listDailyTotals } from '@/repositories/diary';
+import { setDayIncomplete } from '@/repositories/incomplete-days';
 import type { DayTotals } from '@/repositories/diary';
 import type { Db } from '@/repositories/types';
 import { deleteWeight, listWeightsBetween, setWeightForDay } from '@/repositories/weight';
@@ -72,12 +76,56 @@ describe('statistics model', () => {
 
   it('has no average before the first finished day', () => {
     const summary = summarize(fillPeriod([day(TODAY, 500)], TODAY, '7'), TODAY);
-    expect(summary).toEqual({ loggedDays: 1, average: null, averagedDays: 0 });
+    expect(summary).toEqual({
+      loggedDays: 1,
+      average: null,
+      averagedDays: 0,
+      incompleteDays: 0,
+    });
+  });
+
+  it('leaves days logged only in part out of the average, but not out of logged days', () => {
+    const days = fillPeriod(
+      [
+        day('2026-11-30', 1800),
+        { ...day('2026-12-01', 600), incomplete: true },
+        day('2026-12-02', 2200),
+        { ...day(TODAY, 500), incomplete: true }, // today is not averaged anyway
+      ],
+      TODAY,
+      '7',
+    );
+    const summary = summarize(days, TODAY);
+    expect(summary).toMatchObject({ loggedDays: 4, averagedDays: 2, incompleteDays: 1 });
+    expect(summary.average?.kcal).toBe(2000);
+    expect([...incompleteDates(days)]).toEqual([TODAY, '2026-12-01']);
+
+    const onlyPartial = summarize([{ ...day('2026-12-02', 700), incomplete: true }], TODAY);
+    expect(onlyPartial).toMatchObject({ average: null, averagedDays: 0, incompleteDays: 1 });
+  });
+
+  it('drops the entries of given days', () => {
+    const entries = [
+      { localDate: '2026-12-01', kcal: 300 },
+      { localDate: '2026-12-02', kcal: 500 },
+    ];
+    expect(withoutDays(entries, new Set(['2026-12-01']))).toEqual([entries[1]]);
+    expect(withoutDays(entries, new Set())).toEqual(entries);
   });
 
   it('keeps the target mark in place unless a day goes past the scale', () => {
     expect(barScale([day(TODAY, 1500)], 2000)).toBe(2500);
     expect(barScale([day(TODAY, 3000)], 2000)).toBe(3000);
+  });
+
+  it('scales macro bars by grams against the macro target', () => {
+    const profile = { targetKcal: 2000, proteinG: 110, fatG: 60, carbsG: 220 };
+    expect(metricTarget(profile, 'kcal')).toBe(2000);
+    expect(metricTarget(profile, 'protein')).toBe(110);
+    expect(metricTarget(profile, 'carbs')).toBe(220);
+    // day(…, 3000) has 150 g of protein: past 110 × 1.25, so the scale reaches it.
+    expect(barScale([day(TODAY, 3000)], 110, 'protein')).toBe(150);
+    expect(barScale([day(TODAY, 1000)], 60, 'fat')).toBe(75);
   });
 
   it('formats a compact day label', () => {
@@ -120,6 +168,23 @@ describe('listDailyTotals', () => {
     expect(await listDailyTotals(db, 'u1', '2026-11-27', TODAY)).toEqual([
       { localDate: '2026-11-27', kcal: 1000, protein: 20, fat: 11, carbs: 40, entries: 2 },
       { localDate: TODAY, kcal: 300, protein: 10, fat: 5.5, carbs: 20, entries: 1 },
+    ]);
+  });
+
+  it('flags the days marked as logged only in part', async () => {
+    await add('u1', '2026-12-01', 700);
+    await add('u1', '2026-12-02', 1900);
+    await setDayIncomplete(db, 'u1', '2026-12-01', true);
+    await setDayIncomplete(db, 'u1', '2026-12-02', true);
+    await setDayIncomplete(db, 'u1', '2026-12-02', false);
+    await setDayIncomplete(db, 'u2', '2026-12-02', true);
+    // A marked day without entries has no totals to flag.
+    await setDayIncomplete(db, 'u1', '2026-11-30', true);
+
+    const totals = await listDailyTotals(db, 'u1', '2026-11-27', TODAY);
+    expect(totals.map((d) => [d.localDate, d.incomplete ?? false])).toEqual([
+      ['2026-12-01', true],
+      ['2026-12-02', false],
     ]);
   });
 });
@@ -327,6 +392,7 @@ describe('weekdayAverages', () => {
         day('2026-11-30', 2000), // Monday
         day('2026-11-28', 0, 0), // Saturday without entries
         day('2026-11-23', 1800), // Monday
+        { ...day('2026-11-16', 400), incomplete: true }, // Monday logged only in part
       ],
       today,
     );
@@ -381,6 +447,7 @@ describe('weeklyAverages', () => {
         day('2026-12-06', 2400), // Sunday of last week
         day('2026-12-01', 1600),
         day('2026-11-29', 0, 0),
+        { ...day('2026-11-27', 300), incomplete: true }, // logged only in part
         day('2026-11-20', 1800), // Friday, two weeks back
       ],
       today,
@@ -439,6 +506,13 @@ describe('this week', () => {
       budget: 14000,
       // Tuesday has no entries; today does not count as empty while it goes on.
       emptyDays: 1,
+      incompleteDays: 0,
+    });
+    const partly = [{ ...day('2026-12-07', 900), incomplete: true }, day('2026-12-09', 450)];
+    expect(weekBudget(partly, '2026-12-09', 2000)).toMatchObject({
+      eaten: 1350,
+      emptyDays: 1,
+      incompleteDays: 1,
     });
     expect(weekBudget([], '2026-12-07', 1800)).toMatchObject({ eaten: 0, emptyDays: 0 });
   });

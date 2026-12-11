@@ -9,6 +9,7 @@ import {
   favorites,
   foodPortions,
   foods,
+  incompleteDays,
   mealSetItems,
   mealSets,
   measurements,
@@ -64,6 +65,11 @@ export async function exportBackup(
     measurements: await db.select().from(measurements).where(eq(measurements.userId, userId)).all(),
     fasts: await db.select().from(fasts).where(eq(fasts.userId, userId)).all(),
     dayNotes: await db.select().from(dayNotes).where(eq(dayNotes.userId, userId)).all(),
+    incompleteDays: await db
+      .select()
+      .from(incompleteDays)
+      .where(eq(incompleteDays.userId, userId))
+      .all(),
   };
   return { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: nowIso(now), data };
 }
@@ -305,6 +311,26 @@ export function restoreBackup(db: Db, userId: string, backup: Backup): RestoreSu
         summary.notes++;
       }
     }
+
+    // A day is marked once: a mark this device already has for the day stays as it is.
+    for (const row of data.incompleteDays) {
+      const mark = { ...row, userId };
+      const sameDay = mark.deletedAt
+        ? undefined
+        : tx
+            .select({ id: incompleteDays.id })
+            .from(incompleteDays)
+            .where(
+              and(
+                eq(incompleteDays.userId, userId),
+                eq(incompleteDays.localDate, mark.localDate),
+                isNull(incompleteDays.deletedAt),
+                ne(incompleteDays.id, mark.id),
+              ),
+            )
+            .get();
+      if (!sameDay && upsertById(tx, incompleteDays, mark)) summary.incompleteDays++;
+    }
   });
   return summary;
 }
@@ -321,7 +347,8 @@ type IdTable =
   | typeof mealSetItems
   | typeof measurements
   | typeof fasts
-  | typeof dayNotes;
+  | typeof dayNotes
+  | typeof incompleteDays;
 
 /** Inserts the row, or replaces the stored one if the backup's is newer; true if it changed. */
 function upsertById<T extends IdTable>(db: Db, table: T, row: T['$inferInsert']): boolean {

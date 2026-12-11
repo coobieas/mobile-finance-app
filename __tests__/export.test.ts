@@ -32,6 +32,8 @@ const labels: ExportLabels = {
   sugar: 'Сахар, г',
   salt: 'Соль, г',
   count: 'Число записей',
+  incomplete: 'Записано не всё',
+  yes: 'да',
   weight: 'Вес, кг',
   water: 'Вода, мл',
   activity: 'Активность, ккал',
@@ -125,6 +127,7 @@ describe('days table', () => {
         fat: 3.25,
         carbs: 32,
         count: 1,
+        incomplete: false,
         weightKg: null,
         waterMl: 1500,
         activityKcal: null,
@@ -140,6 +143,7 @@ describe('days table', () => {
         fat: 15,
         carbs: 100,
         count: 2,
+        incomplete: false,
         weightKg: 72.35,
         waterMl: null,
         activityKcal: 320,
@@ -155,6 +159,7 @@ describe('days table', () => {
         fat: 0,
         carbs: 0,
         count: 0,
+        incomplete: false,
         weightKg: 72.1,
         waterMl: null,
         activityKcal: null,
@@ -177,17 +182,19 @@ describe('days table', () => {
         { localDate: '2026-12-05', text: 'Праздник; ели торт\nи "оливье"' },
         { localDate: '2026-12-06', text: '=плохо спал' },
       ],
+      // A day with no entries is not flagged: there is nothing in it to leave out.
+      incomplete: ['2026-12-02', '2026-12-03'],
     };
     expect(lines(daysCsv(data, labels))).toEqual([
-      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Вес, кг;Вода, мл;Активность, ккал;Талия, см;Бёдра, см;Грудь, см;Заметка',
-      '2026-12-01;180;6;3,3;32;1;;;;;;;',
-      '2026-12-02;800;30;15;100;2;;;;;;;',
-      '2026-12-03;;;;;0;72,1;;;;;;',
-      '2026-12-04;;;;;0;;750;;;;;',
+      'Дата;Ккал;Белки, г;Жиры, г;Углеводы, г;Число записей;Записано не всё;Вес, кг;Вода, мл;Активность, ккал;Талия, см;Бёдра, см;Грудь, см;Заметка',
+      '2026-12-01;180;6;3,3;32;1;;;;;;;;',
+      '2026-12-02;800;30;15;100;2;да;;;;;;;',
+      '2026-12-03;;;;;0;;72,1;;;;;;',
+      '2026-12-04;;;;;0;;;750;;;;;',
       // A note with the separator, a line break and quotes stays one quoted cell.
-      '2026-12-05;;;;;0;;;410;80,3;98;;"Праздник; ели торт\nи ""оливье"""',
+      '2026-12-05;;;;;0;;;;410;80,3;98;;"Праздник; ели торт\nи ""оливье"""',
       // Text that starts like a formula is kept as text.
-      "2026-12-06;;;;;0;;;;;;;'=плохо спал",
+      "2026-12-06;;;;;0;;;;;;;;'=плохо спал",
     ]);
   });
 });

@@ -5,6 +5,7 @@ import { periodText } from '@/features/export/period-text';
 import { fillPeriod, summarize } from '@/features/stats/model';
 import i18n from '@/i18n';
 import { addDays, toLocalDate } from '@/lib/local-date';
+import { addActivity } from '@/repositories/activity';
 import { addEntry, type DayTotals } from '@/repositories/diary';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
@@ -71,6 +72,65 @@ describe('periodText', () => {
     expect(text).not.toMatch(/В среднем/);
     expect(text.endsWith('Норма: 1900 ккал в день')).toBe(true);
   });
+
+  it('marks days logged only in part and says they are left out of the average', () => {
+    const today = '2026-12-07';
+    const days = fillPeriod(
+      [day('2026-12-05', 2000), { ...day('2026-12-06', 700), incomplete: true }],
+      today,
+      '7',
+    );
+    const text = periodText(
+      { days, today, locale: 'ru', targetKcal: 1900, summary: summarize(days, today) },
+      i18n.t,
+    );
+    expect(text).toContain('6 дек., вс, записано не всё: 700 ккал');
+    expect(text).toContain('В среднем за законченный день с записями: 2000 ккал (учтено дней: 1)');
+    expect(text).toContain('Дней, где записано не всё: 1. В средние значения они не входят.');
+  });
+});
+
+describe('periodText with activity', () => {
+  it('names the burned kcal on days with workouts and sums them for the period', () => {
+    const today = '2026-12-07';
+    const days = fillPeriod([day('2026-12-05', 2000)], today, '7');
+    const text = periodText(
+      {
+        days,
+        today,
+        locale: 'ru',
+        targetKcal: 1900,
+        summary: summarize(days, today),
+        activity: [
+          { localDate: '2026-11-30', kcal: 999 },
+          { localDate: '2026-12-04', kcal: 250 },
+          { localDate: '2026-12-05', kcal: 320.4 },
+        ],
+      },
+      i18n.t,
+    );
+    expect(text).toContain('4 дек., пт: нет записей; активность: 250 ккал');
+    expect(text).toContain('5 дек., сб: 2000 ккал (Б 80 г, Ж 60 г, У 200 г); активность: 320 ккал');
+    expect(text).toContain('Активность за период: сожжено 570 ккал (дней с тренировками: 2)');
+    expect(text).not.toContain('999');
+  });
+
+  it('says nothing about activity without workouts', () => {
+    const today = '2026-12-07';
+    const days = fillPeriod([day('2026-12-05', 2000)], today, '7');
+    const text = periodText(
+      {
+        days,
+        today,
+        locale: 'ru',
+        targetKcal: 1900,
+        summary: summarize(days, today),
+        activity: [],
+      },
+      i18n.t,
+    );
+    expect(text).not.toMatch(/ктивность/);
+  });
 });
 
 describe('sharing from the stats screen', () => {
@@ -132,6 +192,34 @@ describe('sharing from the stats screen', () => {
     );
     await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
     expect((share.mock.calls[1]![0] as string).split('\n')).toHaveLength(36);
+  });
+
+  it('adds the workouts of the period', async () => {
+    const today = toLocalDate();
+    await addActivity(db, TEST_USER, addDays(today, -2), { name: 'Бег', kcal: 300, minutes: 30 });
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: addDays(today, -1),
+      eatenAt: new Date().toISOString(),
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Обед',
+      grams: null,
+      kcal: 1650,
+      protein: 100,
+      fat: 50,
+      carbs: 200,
+      method: 'manual',
+    });
+    await renderWithApp(<StatsScreen />, db);
+    await screen.findByLabelText('Активность за период: сожжено 300 ккал');
+    await fireEvent.press(
+      screen.getByLabelText('Поделиться итогами за период текстом, например с диетологом'),
+    );
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    const text = share.mock.calls[0]![0] as string;
+    expect(text).toMatch(/: нет записей; активность: 300 ккал/);
+    expect(text).toContain('Активность за период: сожжено 300 ккал (дней с тренировками: 1)');
   });
 
   it('says so when the share sheet does not open', async () => {

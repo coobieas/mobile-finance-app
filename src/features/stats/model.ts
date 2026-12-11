@@ -38,18 +38,30 @@ export interface PeriodSummary {
   loggedDays: number;
   /**
    * Average per day over finished days with entries. Today is left out while it is still
-   * going, and so are empty days, which mostly mean "forgot to log" rather than "ate nothing".
+   * going, and so are empty days, which mostly mean "forgot to log" rather than "ate nothing",
+   * and days the person marked as logged only in part.
    */
   average: Nutrients | null;
   /** How many days the average covers. */
   averagedDays: number;
+  /** Finished days with entries left out of the average as marked logged only in part. */
+  incompleteDays: number;
+}
+
+/**
+ * Days that count towards averages: finished, with entries, and not marked as logged only in
+ * part. The same rule for every average in the statistics.
+ */
+export function countsForAverage(d: DayTotals, today: LocalDate): boolean {
+  return d.entries > 0 && d.localDate !== today && !d.incomplete;
 }
 
 export function summarize(days: DayTotals[], today: LocalDate): PeriodSummary {
   const logged = days.filter((d) => d.entries > 0);
-  const finished = logged.filter((d) => d.localDate !== today);
+  const finished = logged.filter((d) => countsForAverage(d, today));
+  const incompleteDays = logged.filter((d) => d.localDate !== today && d.incomplete).length;
   if (finished.length === 0) {
-    return { loggedDays: logged.length, average: null, averagedDays: 0 };
+    return { loggedDays: logged.length, average: null, averagedDays: 0, incompleteDays };
   }
   const sum = finished.reduce(
     (acc, d) => ({
@@ -70,15 +82,44 @@ export function summarize(days: DayTotals[], today: LocalDate): PeriodSummary {
       carbs: sum.carbs / n,
     },
     averagedDays: n,
+    incompleteDays,
   };
+}
+
+/** The days marked as logged only in part among the totals. */
+export function incompleteDates(days: DayTotals[]): ReadonlySet<LocalDate> {
+  return new Set(days.filter((d) => d.incomplete).map((d) => d.localDate));
+}
+
+/**
+ * Entries without those of the given days, for figures that the missing part of a day would
+ * skew, such as meal shares or the eating window.
+ */
+export function withoutDays<T extends { localDate: LocalDate }>(
+  entries: readonly T[],
+  days: ReadonlySet<LocalDate>,
+): T[] {
+  return days.size === 0 ? [...entries] : entries.filter((e) => !days.has(e.localDate));
+}
+
+/** What the day bars show: calories, or grams of one macronutrient. */
+export const dayMetrics = ['kcal', 'protein', 'fat', 'carbs'] as const;
+export type DayMetric = (typeof dayMetrics)[number];
+
+/** The norm a day bar is compared with: the calorie norm or the macro target in grams. */
+export function metricTarget(
+  profile: { targetKcal: number; proteinG: number; fatG: number; carbsG: number },
+  metric: DayMetric,
+): number {
+  return metric === 'kcal' ? profile.targetKcal : profile[`${metric}G`];
 }
 
 /**
  * Upper end of the day bars' scale: a quarter above the target, or the biggest day if that is
  * higher, so the target mark stays put while the period has no extreme days.
  */
-export function barScale(days: DayTotals[], targetKcal: number): number {
-  return Math.max(targetKcal * 1.25, ...days.map((d) => d.kcal), 1);
+export function barScale(days: DayTotals[], target: number, metric: DayMetric = 'kcal'): number {
+  return Math.max(target * 1.25, ...days.map((d) => d[metric]), 1);
 }
 
 export interface WeightPoint {
@@ -277,7 +318,7 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 export interface WeekdayAverage {
   weekday: Weekday;
-  /** Average kcal over this weekday's finished days with entries; null when there are none. */
+  /** Average kcal over this weekday's days that count for averages; null when there are none. */
   kcal: number | null;
   days: number;
 }
@@ -290,7 +331,7 @@ export interface WeekdayAverage {
 export function weekdayAverages(days: DayTotals[], today: LocalDate): WeekdayAverage[] | null {
   const sums = new Map<number, { kcal: number; days: number }>();
   for (const d of days) {
-    if (d.entries === 0 || d.localDate === today) continue;
+    if (!countsForAverage(d, today)) continue;
     const weekday = fromLocalDate(d.localDate).getDay();
     const sum = sums.get(weekday) ?? { kcal: 0, days: 0 };
     sums.set(weekday, { kcal: sum.kcal + d.kcal, days: sum.days + 1 });
@@ -329,7 +370,7 @@ export function weeklyAverages(days: DayTotals[], today: LocalDate): WeekAverage
     const week = weeks.get(start) ?? { from: d.localDate, to: d.localDate, kcal: 0, days: 0 };
     if (d.localDate < week.from) week.from = d.localDate;
     if (d.localDate > week.to) week.to = d.localDate;
-    if (d.entries > 0 && d.localDate !== today) {
+    if (countsForAverage(d, today)) {
       week.kcal += d.kcal;
       week.days += 1;
     }
@@ -362,6 +403,8 @@ export interface WeekBudget {
   budget: number;
   /** Days of the week before today without entries; they count as 0 kcal. */
   emptyDays: number;
+  /** Days of the week so far marked as logged only in part; more was eaten than counted. */
+  incompleteDays: number;
 }
 
 /** This week's calories so far against seven days of the norm. */
@@ -375,6 +418,7 @@ export function weekBudget(totals: DayTotals[], today: LocalDate, targetKcal: nu
     eaten: inWeek.reduce((sum, d) => sum + d.kcal, 0),
     budget: targetKcal * 7,
     emptyDays: daysBetween(from, today) - loggedBefore,
+    incompleteDays: inWeek.filter((d) => d.entries > 0 && d.incomplete).length,
   };
 }
 
