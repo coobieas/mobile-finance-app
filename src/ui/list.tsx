@@ -22,14 +22,24 @@ interface ListRowProps {
   right?: ReactNode;
   onPress: () => void;
   first?: boolean;
+  /** Read instead of the title and subtitle, when they need words around them. */
+  accessibilityLabel?: string;
 }
 
 /** Tappable row with a title and an optional second line, for lists inside a Card. */
-export function ListRow({ title, subtitle, right, onPress, first }: ListRowProps) {
+export function ListRow({
+  title,
+  subtitle,
+  right,
+  onPress,
+  first,
+  accessibilityLabel,
+}: ListRowProps) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,

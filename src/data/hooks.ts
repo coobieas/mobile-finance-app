@@ -6,7 +6,7 @@ import {
   THEME_META_KEY,
   type ThemePreference,
 } from '@/features/appearance/model';
-import type { ActivityValues } from '@/features/activity/model';
+import { recentActivities, type ActivityValues } from '@/features/activity/model';
 import { parseBackup, type BackupProblem } from '@/features/backup/model';
 import {
   BACKUP_SAVED_META_KEY,
@@ -25,6 +25,7 @@ import {
   getActivity,
   listActivities,
   listDailyActivity,
+  listLatestActivities,
   updateActivity,
   type DayActivity,
 } from '@/repositories/activity';
@@ -191,6 +192,7 @@ export const queryKeys = {
   fastHistory: (userId: string) => ['fasting', userId, 'history'] as const,
   activities: (userId: string, date: LocalDate) => ['activity', userId, 'day', date] as const,
   activity: (userId: string, id: string) => ['activity', userId, 'one', id] as const,
+  recentActivities: (userId: string) => ['activity', userId, 'recent'] as const,
   water: (userId: string, date: LocalDate) => ['water', userId, date] as const,
 };
 
@@ -964,6 +966,16 @@ export function useActivity(id: string) {
     queryKey: queryKeys.activity(userId, id),
     queryFn: () => getActivity(db, id),
     enabled: id !== '',
+  });
+}
+
+/** Distinct recent workouts, newest first, to fill the new-activity form with one tap. */
+export function useRecentActivities() {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: queryKeys.recentActivities(userId),
+    queryFn: async () => recentActivities(await listLatestActivities(db, userId)),
   });
 }
 

@@ -3,17 +3,20 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 
-import { useActivity, useDeleteActivity, useSaveActivity } from '@/data/hooks';
+import { useActivity, useDeleteActivity, useRecentActivities, useSaveActivity } from '@/data/hooks';
 import {
   draftFromActivity,
+  draftFromRecent,
   emptyActivityDraft,
   validateActivity,
   type ActivityDraft,
   type ActivityField,
+  type RecentActivity,
 } from '@/features/activity/model';
 import { isLocalDate, toLocalDate, type LocalDate } from '@/lib/local-date';
 import { Field } from '@/ui/form';
-import { AppText, Button, CenterMessage } from '@/ui/primitives';
+import { ListRow, SectionTitle } from '@/ui/list';
+import { AppText, Button, Card, CenterMessage } from '@/ui/primitives';
 import { useColors } from '@/ui/theme';
 
 type Params = { id?: string; date?: string };
@@ -91,6 +94,14 @@ function ActivityForm({
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
     >
+      {id ? null : (
+        <RecentActivities
+          onPick={(a) => {
+            setDraft(draftFromRecent(a));
+            setShowErrors(false);
+          }}
+        />
+      )}
       <Field
         label={t('activity.name')}
         placeholder={t('activity.namePlaceholder')}
@@ -137,6 +148,39 @@ function ActivityForm({
   );
 }
 
+/** The latest distinct workouts; a tap fills the form, which still needs "Добавить". */
+function RecentActivities({ onPick }: { onPick: (a: RecentActivity) => void }) {
+  const { t } = useTranslation();
+  const recent = useRecentActivities();
+  const items = recent.data ?? [];
+  if (items.length === 0) return null;
+  return (
+    <>
+      <SectionTitle>{t('activity.recent')}</SectionTitle>
+      <Card style={styles.list}>
+        {items.map((a, i) => {
+          const details =
+            a.minutes == null
+              ? t('activity.recentKcal', { kcal: a.kcal })
+              : t('activity.recentKcalMinutes', { kcal: a.kcal, minutes: a.minutes });
+          return (
+            <ListRow
+              key={`${a.name}|${a.kcal}|${a.minutes ?? ''}`}
+              first={i === 0}
+              title={a.name}
+              subtitle={details}
+              accessibilityLabel={t('activity.recentLabel', { name: a.name, details })}
+              onPress={() => onPick(a)}
+            />
+          );
+        })}
+      </Card>
+      <AppText variant="caption">{t('activity.recentHint')}</AppText>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  list: { paddingVertical: 4, gap: 0 },
   container: { padding: 16, gap: 16, paddingBottom: 32 },
 });
