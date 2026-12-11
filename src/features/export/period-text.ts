@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 
+import { activitySummary } from '@/features/activity/model';
 import type { PeriodSummary } from '@/features/stats/model';
 import { formatDayMonth, formatNum, formatShortDay } from '@/lib/format';
 import type { LocalDate } from '@/lib/local-date';
@@ -13,16 +14,20 @@ export interface PeriodTextInput {
   /** The plain daily norm, kcal, as stats compare with it. */
   targetKcal: number;
   summary: PeriodSummary;
+  /** Burned kcal per day with activity, if the person logs workouts. */
+  activity?: readonly { localDate: LocalDate; kcal: number }[];
 }
 
 /**
  * The statistics period as plain text for a messenger or e-mail, such as to a dietitian: one
  * line per day, oldest first, with calories and macros or "no entries", then the average of
  * finished days with entries and the norm. Today is marked as not over yet, and days logged
- * only in part as such, since the average leaves them out.
+ * only in part as such, since the average leaves them out. Days with workouts name the burned
+ * kcal, and the period's total follows the average.
  */
 export function periodText(input: PeriodTextInput, t: TFunction): string {
   const { days, today, locale, summary } = input;
+  const burned = new Map((input.activity ?? []).map((a) => [a.localDate, a.kcal]));
   const oldest = days[days.length - 1].localDate;
   const newest = days[0].localDate;
   const lines = [
@@ -40,7 +45,7 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
         : d.incomplete && d.entries > 0
           ? t('sharePeriod.incomplete', { day: name })
           : name;
-    lines.push(
+    const line =
       d.entries > 0
         ? t('sharePeriod.day', {
             day,
@@ -49,8 +54,9 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
             fat: formatNum(d.fat),
             carbs: formatNum(d.carbs),
           })
-        : t('sharePeriod.empty', { day }),
-    );
+        : t('sharePeriod.empty', { day });
+    const kcal = burned.get(d.localDate);
+    lines.push(kcal ? t('sharePeriod.withActivity', { line, kcal: formatNum(kcal) }) : line);
   }
   lines.push('');
   if (summary.average) {
@@ -64,6 +70,14 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
         fat: formatNum(summary.average.fat),
         carbs: formatNum(summary.average.carbs),
       }),
+    );
+  }
+  const active = activitySummary(
+    (input.activity ?? []).filter((a) => a.localDate >= oldest && a.localDate <= newest),
+  );
+  if (active.activeDays > 0) {
+    lines.push(
+      t('sharePeriod.activity', { kcal: formatNum(active.totalKcal), days: active.activeDays }),
     );
   }
   if (summary.incompleteDays > 0) {

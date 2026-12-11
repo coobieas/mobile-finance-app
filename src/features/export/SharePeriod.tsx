@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
+import { useActivityBetween } from '@/data/hooks';
 import type { PeriodSummary } from '@/features/stats/model';
 import type { LocalDate } from '@/lib/local-date';
 import type { DayTotals } from '@/repositories/diary';
@@ -29,11 +30,16 @@ export function SharePeriod({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const [failed, setFailed] = useState(false);
+  const oldest = days.at(-1)?.localDate ?? today;
+  const activity = useActivityBetween(oldest, days[0]?.localDate ?? today);
   if (days.length === 0) return null;
 
   const share = () => {
     setFailed(false);
-    const text = periodText({ days, today, locale: i18n.language, targetKcal, summary }, t);
+    const text = periodText(
+      { days, today, locale: i18n.language, targetKcal, summary, activity: activity.data },
+      t,
+    );
     // The first line names the period, which suits an e-mail subject.
     const subject = text.split('\n', 1)[0];
     shareText(text, { subject, dialogTitle: t('sharePeriod.button') }).catch(() => setFailed(true));
