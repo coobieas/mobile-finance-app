@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 
 import { activityLogs, type ActivityLog } from '@/db/schema';
 import type { ActivityValues } from '@/features/activity/model';
@@ -94,5 +94,23 @@ export async function listDailyActivity(
     )
     .groupBy(activityLogs.localDate)
     .orderBy(asc(activityLogs.localDate))
+    .all();
+}
+
+/** How many latest activities are read to find the recent distinct workouts. */
+export const LATEST_ACTIVITIES_READ = 50;
+
+/** The latest live activities, newest day first and, within a day, the last added first. */
+export async function listLatestActivities(
+  db: Db,
+  userId: string,
+  limit: number = LATEST_ACTIVITIES_READ,
+): Promise<ActivityLog[]> {
+  return db
+    .select()
+    .from(activityLogs)
+    .where(and(eq(activityLogs.userId, userId), isNull(activityLogs.deletedAt)))
+    .orderBy(desc(activityLogs.localDate), desc(activityLogs.createdAt))
+    .limit(limit)
     .all();
 }
