@@ -9,6 +9,7 @@ import {
   burnedKcal,
   dayTarget,
   emptyActivityDraft,
+  recentActivities,
   validateActivity,
 } from '@/features/activity/model';
 import { addDays, toLocalDate } from '@/lib/local-date';
@@ -18,6 +19,7 @@ import {
   getActivity,
   listActivities,
   listDailyActivity,
+  listLatestActivities,
   updateActivity,
 } from '@/repositories/activity';
 import { addEntry } from '@/repositories/diary';
@@ -103,6 +105,42 @@ describe('activity repository', () => {
     expect(await listDailyActivity(db, 'u', '2026-12-03', '2026-12-03')).toEqual([
       { localDate: '2026-12-03', kcal: 150 },
     ]);
+  });
+});
+
+describe('recent workouts', () => {
+  it('lists distinct workouts newest first, ignoring case and ё in the name', () => {
+    const rows = [
+      { name: 'Бег', kcal: 320, minutes: 35 },
+      { name: 'бег ', kcal: 320, minutes: 35 },
+      { name: 'Бег', kcal: 320, minutes: null },
+      { name: 'Ёга', kcal: 150, minutes: 60 },
+      { name: 'Ега', kcal: 150, minutes: 60 },
+      { name: 'Бег', kcal: 400, minutes: 35 },
+    ];
+    expect(recentActivities(rows)).toEqual([
+      { name: 'Бег', kcal: 320, minutes: 35 },
+      { name: 'Бег', kcal: 320, minutes: null },
+      { name: 'Ёга', kcal: 150, minutes: 60 },
+      { name: 'Бег', kcal: 400, minutes: 35 },
+    ]);
+    expect(recentActivities(rows, 2)).toHaveLength(2);
+  });
+
+  it('reads the latest live activities of the user, newest day first', async () => {
+    const today = toLocalDate();
+    const old = await addActivity(db, TEST_USER, addDays(today, -5), run, at(9));
+    const a = await addActivity(db, TEST_USER, today, run, at(1));
+    const b = await addActivity(db, TEST_USER, today, run, at(2));
+    const gone = await addActivity(db, TEST_USER, today, run, at(3));
+    await deleteActivity(db, gone.id);
+    await addActivity(db, 'someone-else', today, run, at(4));
+    expect((await listLatestActivities(db, TEST_USER)).map((r) => r.id)).toEqual([
+      b.id,
+      a.id,
+      old.id,
+    ]);
+    expect(await listLatestActivities(db, TEST_USER, 1)).toHaveLength(1);
   });
 });
 
@@ -216,6 +254,47 @@ describe('ActivityScreen', () => {
     alert.mock.calls[0][2]![1].onPress!();
     await waitFor(() => expect(router.back).toHaveBeenCalledTimes(2));
     expect(await getActivity(db, saved.id)).toBeNull();
+  });
+
+  it('fills the new form from a recent workout, and saves only on "Добавить"', async () => {
+    const today = toLocalDate();
+    await addActivity(db, TEST_USER, addDays(today, -3), run, at(0));
+    await addActivity(db, TEST_USER, addDays(today, -1), { ...run, name: 'бег' }, at(1));
+    await addActivity(
+      db,
+      TEST_USER,
+      addDays(today, -1),
+      { name: 'Йога', kcal: 150, minutes: null },
+      at(2),
+    );
+    params.mockReturnValue({ date: today });
+    await renderWithApp(<ActivityScreen />, db);
+
+    expect(await screen.findByText('Недавние')).toBeTruthy();
+    expect(screen.getAllByText(/^(Йога|бег|Бег)$/).map((n) => n.props.children)).toEqual([
+      'Йога',
+      'бег',
+    ]);
+    await fireEvent.press(screen.getByLabelText('Заполнить: бег, 320 ккал, 35 мин'));
+    expect(screen.getByLabelText('Что делали').props.value).toBe('бег');
+    expect(screen.getByLabelText('Сожжено, ккал').props.value).toBe('320');
+    expect(screen.getByLabelText('Время, мин').props.value).toBe('35');
+    expect(await listActivities(db, TEST_USER, today)).toEqual([]);
+
+    await fireEvent.press(screen.getByLabelText('Заполнить: Йога, 150 ккал'));
+    expect(screen.getByLabelText('Время, мин').props.value).toBe('');
+    await fireEvent.press(screen.getByText('Добавить'));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(await listActivities(db, TEST_USER, today)).toEqual([
+      expect.objectContaining({ name: 'Йога', kcal: 150, minutes: null }),
+    ]);
+  });
+
+  it('offers no recent workouts when editing one or before the first', async () => {
+    params.mockReturnValue({ date: toLocalDate() });
+    await renderWithApp(<ActivityScreen />, db);
+    await screen.findByText('Добавить');
+    expect(screen.queryByText('Недавние')).toBeNull();
   });
 
   it('says so when the activity is gone', async () => {
