@@ -31,6 +31,7 @@ import {
   mealShares,
   summarize,
   topFoods,
+  type TopFoodsBy,
   weekBudget,
   weekdayAverages,
   weeklyAverages,
@@ -647,25 +648,38 @@ function MealSharesCard({ from, to }: { from: LocalDate; to: LocalDate }) {
 }
 
 /**
- * The foods that gave the most calories in the period, biggest first. The bars share one scale
- * with the top food at full width; the numbers next to them carry the values.
+ * The foods that gave the most calories, or protein, in the period, biggest first. The bars
+ * share one scale with the top food at full width; the numbers next to them carry the values.
  */
 function TopFoodsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
   const { t } = useTranslation();
   const c = useColors();
   const entries = useEntriesBetween(from, to);
-  const { items } = topFoods(entries.data ?? []);
+  const [by, setBy] = useState<TopFoodsBy>('kcal');
+  const calories = topFoods(entries.data ?? []);
+  const { items } = by === 'kcal' ? calories : topFoods(entries.data ?? [], undefined, by);
+  // Nothing at all to rank; a period with calories but no protein still shows the switch.
+  if (calories.items.length === 0) return null;
   const top = items[0];
-  if (!top) return null;
 
   return (
     <>
-      <SectionTitle>{t('stats.topFoods.title')}</SectionTitle>
+      <SectionTitle>{t(`stats.topFoods.title.${by}`)}</SectionTitle>
       <Card style={styles.topFoods}>
+        <Segmented
+          options={(['kcal', 'protein'] as const).map((value) => ({
+            value,
+            label: t(`stats.topFoods.by.${value}`),
+            accessibilityLabel: t(`stats.topFoods.title.${value}`),
+          }))}
+          value={by}
+          onChange={setBy}
+        />
+        {top ? null : <AppText variant="muted">{t('stats.topFoods.noProtein')}</AppText>}
         {items.map((food) => {
           const values = {
             name: food.name,
-            kcal: formatNum(food.kcal),
+            value: formatNum(food.value, by === 'kcal' ? 0 : 1),
             share: percent(food.share),
             n: food.entries,
           };
@@ -673,7 +687,7 @@ function TopFoodsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
             <View
               key={food.key}
               accessible
-              accessibilityLabel={t('stats.topFoods.label', values)}
+              accessibilityLabel={t(`stats.topFoods.label.${by}`, values)}
               style={styles.topFood}
               testID="top-food"
             >
@@ -681,9 +695,11 @@ function TopFoodsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
                 <AppText style={styles.topFoodName} numberOfLines={2}>
                   {food.name}
                 </AppText>
-                <AppText style={styles.topFoodValue}>{t('stats.topFoods.value', values)}</AppText>
+                <AppText style={styles.topFoodValue}>
+                  {t(`stats.topFoods.value.${by}`, values)}
+                </AppText>
               </View>
-              <ProgressBar value={food.kcal} max={top.kcal} color={c.primary} height={6} />
+              <ProgressBar value={food.value} max={top!.value} color={c.primary} height={6} />
               <AppText variant="caption">{t('stats.topFoods.entries', values)}</AppText>
             </View>
           );
