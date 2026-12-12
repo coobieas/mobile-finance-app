@@ -26,6 +26,7 @@ import {
   dayMetrics,
   eatingWindow,
   fillPeriod,
+  kcalRange,
   incompleteDates,
   periodRange,
   previousPeriodRange,
@@ -45,6 +46,7 @@ import {
   withoutDays,
   type DayMetric,
   type Period,
+  type KcalRange,
   type PeriodSummary,
 } from '@/features/stats/model';
 import { activitySummary } from '@/features/activity/model';
@@ -118,6 +120,8 @@ function Stats({ profile }: { profile: Profile }) {
             previous={previous}
             period={period}
             total={days.length}
+            range={kcalRange(days, today)}
+            today={today}
           />
           <EnergySharesCard profile={profile} summary={summary} today={today} />
           <StreakCard today={today} />
@@ -165,17 +169,23 @@ function Average({
   previous,
   period,
   total,
+  range,
+  today,
 }: {
   profile: Profile;
   summary: PeriodSummary;
+  /** The lightest and heaviest averaged days; null below two different ones. */
+  range: KcalRange | null;
+  today: LocalDate;
   /** The same number of days before the period, to compare with; null while loading. */
   previous: PeriodSummary | null;
   period: Period;
   total: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
   const { average } = summary;
+  const dayName = (date: LocalDate) => formatDayMonth(date, today, i18n.language);
   const diff = average ? Math.round(average.kcal - profile.targetKcal) : 0;
   const before = previous?.average;
   const change = average && before ? Math.round(average.kcal) - Math.round(before.kcal) : 0;
@@ -208,6 +218,16 @@ function Average({
                     : t(change < 0 ? 'stats.previousLess' : 'stats.previousMore', {
                         kcal: formatNum(Math.abs(change)),
                       }),
+              })}
+            </AppText>
+          ) : null}
+          {range ? (
+            <AppText variant="muted" testID="kcal-range">
+              {t('stats.range', {
+                min: formatNum(range.min.kcal),
+                minDay: dayName(range.min.localDate),
+                max: formatNum(range.max.kcal),
+                maxDay: dayName(range.max.localDate),
               })}
             </AppText>
           ) : null}
