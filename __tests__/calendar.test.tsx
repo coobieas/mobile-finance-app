@@ -5,6 +5,7 @@ import CalendarScreen from '@/app/calendar';
 import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/features/calendar/model';
 import { formatDay } from '@/lib/format';
 import { addDays, toLocalDate } from '@/lib/local-date';
+import { addActivity } from '@/repositories/activity';
 import { addEntry } from '@/repositories/diary';
 import { setDayIncomplete } from '@/repositories/incomplete-days';
 import { setNote } from '@/repositories/notes';
@@ -221,6 +222,28 @@ describe('CalendarScreen', () => {
       await screen.findByLabelText(`${formatDay(first, today, 'ru')}, 9000 ккал`),
     ).toBeTruthy();
     expect(screen.queryByTestId('month-over')).toBeNull();
+  });
+
+  it('marks days with a workout and counts them', async () => {
+    const today = toLocalDate();
+    const { first } = monthRange(monthOf(addDays(today, -40)));
+    await addActivity(db, TEST_USER, addDays(first, 2), { name: 'Бег', kcal: 300, minutes: 30 });
+    await addActivity(db, TEST_USER, addDays(first, 2), { name: 'Йога', kcal: 120, minutes: null });
+    await addActivity(db, TEST_USER, addDays(first, 5), { name: 'Бег', kcal: 280, minutes: 30 });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ date: first });
+    await renderWithApp(<CalendarScreen />, db);
+
+    expect(
+      await screen.findByLabelText(
+        `${formatDay(addDays(first, 2), today, 'ru')}, нет записей, активность 420 ккал`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByTestId('activity-dot')).toHaveLength(2);
+    expect(screen.getByTestId('month-activity')).toHaveTextContent(
+      'Дней с тренировками за месяц: 2.',
+    );
+    await fireEvent.press(screen.getByLabelText('Предыдущий месяц'));
+    await waitFor(() => expect(screen.queryByTestId('month-activity')).toBeNull());
   });
 
   it('marks days with a note', async () => {

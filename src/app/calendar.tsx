@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals, useNotesBetween, useProfile } from '@/data/hooks';
+import { useActivityBetween, useDailyTotals, useNotesBetween, useProfile } from '@/data/hooks';
 import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/features/calendar/model';
 import { countsForAverage, summarize } from '@/features/stats/model';
 import { formatDay, formatNum, weekdayName } from '@/lib/format';
@@ -40,6 +40,11 @@ export default function CalendarScreen() {
   const overDays = (totals.data ?? []).filter(
     (d) => countsForAverage(d, today) && d.localDate < today && isOver(d.kcal),
   ).length;
+  const activity = useActivityBetween(first, last);
+  const burnedByDay = new Map(
+    (activity.data ?? []).filter((a) => a.kcal > 0).map((a) => [a.localDate, a.kcal]),
+  );
+  const activeDays = [...burnedByDay.keys()].filter((d) => d <= today).length;
   const notes = useNotesBetween(first, last);
   const withNote = new Set((notes.data ?? []).map((n) => n.localDate));
   // Like the stats average: finished days with entries, so today and later days stay out.
@@ -85,10 +90,12 @@ export default function CalendarScreen() {
               const isToday = date === today;
               const isSelected = date === selected;
               const over = isOver(kcal);
+              const burned = burnedByDay.get(date);
               const label = [
                 formatDay(date, today, i18n.language),
                 kcal != null ? t('calendar.kcal', { value: formatNum(kcal) }) : t('calendar.empty'),
                 over ? t('calendar.overMark') : null,
+                burned != null ? t('calendar.activityMark', { kcal: formatNum(burned) }) : null,
                 withNote.has(date) ? t('calendar.noteMark') : null,
                 isToday ? t('calendar.todayMark') : null,
               ]
@@ -123,6 +130,12 @@ export default function CalendarScreen() {
                   >
                     {kcal != null ? formatNum(kcal) : ' '}
                   </AppText>
+                  {burned != null ? (
+                    <View
+                      style={[styles.activityDot, { backgroundColor: c.protein }]}
+                      testID="activity-dot"
+                    />
+                  ) : null}
                   {withNote.has(date) ? (
                     <View
                       style={[styles.noteDot, { backgroundColor: c.primary }]}
@@ -156,6 +169,11 @@ export default function CalendarScreen() {
           })}
         </AppText>
       ) : null}
+      {activity.isSuccess && activeDays > 0 ? (
+        <AppText variant="muted" testID="month-activity">
+          {t('calendar.activityDays', { days: activeDays })}
+        </AppText>
+      ) : null}
       {totals.isSuccess && summary.incompleteDays > 0 ? (
         <AppText variant="caption" testID="month-incomplete">
           {t('stats.incompleteDays', { n: summary.incompleteDays })}
@@ -184,5 +202,6 @@ const styles = StyleSheet.create({
   },
   number: { fontSize: 16, lineHeight: 20 },
   kcal: { fontSize: 11, lineHeight: 14 },
+  activityDot: { position: 'absolute', top: 4, left: 4, width: 6, height: 6, borderRadius: 3 },
   noteDot: { position: 'absolute', top: 4, right: 4, width: 6, height: 6, borderRadius: 3 },
 });
