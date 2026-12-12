@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useDailyTotals, useNotesBetween } from '@/data/hooks';
+import { useDailyTotals, useNotesBetween, useProfile } from '@/data/hooks';
 import { addMonths, monthGrid, monthOf, monthRange, monthTitle } from '@/features/calendar/model';
-import { summarize } from '@/features/stats/model';
+import { countsForAverage, summarize } from '@/features/stats/model';
 import { formatDay, formatNum, weekdayName } from '@/lib/format';
 import { isLocalDate } from '@/lib/local-date';
 import { useToday } from '@/lib/use-today';
@@ -33,6 +33,13 @@ export default function CalendarScreen() {
   const { first, last } = monthRange(month);
   const totals = useDailyTotals(first, last);
   const kcalByDay = new Map((totals.data ?? []).map((d) => [d.localDate, d.kcal]));
+  // Compared with the plain norm, as stats do; workouts added to the norm are left aside.
+  const targetKcal = useProfile().data?.targetKcal ?? null;
+  const isOver = (kcal: number | undefined) =>
+    kcal != null && targetKcal != null && Math.round(kcal) > targetKcal;
+  const overDays = (totals.data ?? []).filter(
+    (d) => countsForAverage(d, today) && d.localDate < today && isOver(d.kcal),
+  ).length;
   const notes = useNotesBetween(first, last);
   const withNote = new Set((notes.data ?? []).map((n) => n.localDate));
   // Like the stats average: finished days with entries, so today and later days stay out.
@@ -77,9 +84,11 @@ export default function CalendarScreen() {
               const kcal = kcalByDay.get(date);
               const isToday = date === today;
               const isSelected = date === selected;
+              const over = isOver(kcal);
               const label = [
                 formatDay(date, today, i18n.language),
                 kcal != null ? t('calendar.kcal', { value: formatNum(kcal) }) : t('calendar.empty'),
+                over ? t('calendar.overMark') : null,
                 withNote.has(date) ? t('calendar.noteMark') : null,
                 isToday ? t('calendar.todayMark') : null,
               ]
@@ -107,7 +116,11 @@ export default function CalendarScreen() {
                   >
                     {Number(date.slice(8))}
                   </AppText>
-                  <AppText variant="caption" style={styles.kcal} numberOfLines={1}>
+                  <AppText
+                    variant="caption"
+                    style={[styles.kcal, over && { color: c.warning, fontWeight: '700' }]}
+                    numberOfLines={1}
+                  >
                     {kcal != null ? formatNum(kcal) : ' '}
                   </AppText>
                   {withNote.has(date) ? (
@@ -132,6 +145,15 @@ export default function CalendarScreen() {
                   kcal: formatNum(summary.average.kcal),
                 })
               : t('calendar.summaryDays', { days: summary.loggedDays })}
+        </AppText>
+      ) : null}
+      {totals.isSuccess && summary.average && targetKcal != null ? (
+        <AppText variant="muted" testID="month-over">
+          {t('calendar.overDays', {
+            over: overDays,
+            days: summary.averagedDays,
+            target: formatNum(targetKcal),
+          })}
         </AppText>
       ) : null}
       {totals.isSuccess && summary.incompleteDays > 0 ? (
