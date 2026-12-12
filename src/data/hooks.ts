@@ -1123,6 +1123,16 @@ export function useMeasurements() {
   });
 }
 
+/** Measurements of the days from `from` to `to`, oldest first. */
+export function useMeasurementsBetween(from: LocalDate, to: LocalDate) {
+  const db = useDb();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...queryKeys.measurements(userId), 'between', from, to],
+    queryFn: () => listMeasurementsBetween(db, userId, from, to),
+  });
+}
+
 /** Saves today's measurements, replacing any taken earlier today. */
 export function useSaveMeasurements() {
   const db = useDb();

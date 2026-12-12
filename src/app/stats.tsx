@@ -9,6 +9,7 @@ import {
   useLatestWeight,
   useProfile,
   useActivityBetween,
+  useMeasurementsBetween,
   useWaterBetween,
   useWeightsBetween,
 } from '@/data/hooks';
@@ -48,6 +49,7 @@ import {
 } from '@/features/stats/model';
 import { activitySummary } from '@/features/activity/model';
 import { SharePeriod } from '@/features/export/SharePeriod';
+import { changesSinceFirst, measureKeys } from '@/features/measurements/model';
 import { formatChange, weightGoalProgress } from '@/features/profile/model';
 import { WeightGoalText } from '@/features/profile/WeightGoalText';
 import { waterAmount, waterSummary } from '@/features/water/model';
@@ -122,6 +124,7 @@ function Stats({ profile }: { profile: Profile }) {
           <WeightCard profile={profile} from={from} to={to} />
           <WaterStatsCard profile={profile} from={from} to={to} today={today} total={days.length} />
           <ActivityStatsCard from={from} to={to} total={days.length} />
+          <MeasureStatsCard from={from} to={to} />
           <SectionTitle>{t('stats.daysTitle')}</SectionTitle>
           {summary.loggedDays > 0 ? (
             <>
@@ -591,6 +594,36 @@ function ActivityStatsCard({ from, to, total }: { from: LocalDate; to: LocalDate
         {t('stats.activity.average', { kcal: summary.averageKcal })}
       </AppText>
       <AppText variant="caption">{t('stats.activity.hint')}</AppText>
+    </Card>
+  );
+}
+
+/**
+ * How each body measurement changed from its first to its last value in the period. Hidden
+ * until one of them was taken twice in it.
+ */
+function MeasureStatsCard({ from, to }: { from: LocalDate; to: LocalDate }) {
+  const { t } = useTranslation();
+  const rows = useMeasurementsBetween(from, to);
+  // changesSinceFirst takes the log's order, newest first.
+  const changes = changesSinceFirst([...(rows.data ?? [])].reverse());
+  const keys = measureKeys.filter((key) => changes[key] != null);
+  if (!rows.isSuccess || keys.length === 0) return null;
+  return (
+    <Card testID="measure-stats">
+      <AppText variant="caption">{t('stats.measurements.title')}</AppText>
+      {keys.map((key) => (
+        <AppText key={key}>
+          {t(`measurements.change.${key}`, { change: formatChange(changes[key]!) })}
+        </AppText>
+      ))}
+      <AppText variant="caption">{t('stats.measurements.hint')}</AppText>
+      <Button
+        variant="ghost"
+        title={t('stats.measurements.open')}
+        onPress={() => router.push('/measurements')}
+        style={styles.start}
+      />
     </Card>
   );
 }
