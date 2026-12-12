@@ -92,6 +92,8 @@ describe('theme contrast', () => {
       [c('background'), ['text', 'muted', 'danger', 'warning', 'primary']],
       [c('card'), ['text', 'muted', 'danger', 'warning', 'primary']],
       [over(c('track'), c('background')), ['text', 'muted', 'primary']],
+      // Calendar days with entries: kcal over the norm in warning.
+      [over(c('track'), c('card')), ['text', 'muted', 'primary', 'warning']],
     ] as const;
     for (const [surface, inks] of pairs) {
       for (const ink of inks) {
