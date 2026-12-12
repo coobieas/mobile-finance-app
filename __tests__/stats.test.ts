@@ -6,6 +6,7 @@ import {
   eatingWindow,
   fillPeriod,
   incompleteDates,
+  kcalRange,
   metricTarget,
   mealShares,
   periodRange,
@@ -549,5 +550,43 @@ describe('eatingWindow', () => {
   it('waits for three finished days', () => {
     const entries = [logged('2026-12-01', at(1, 8)), logged('2026-12-02', at(2, 8))];
     expect(eatingWindow(entries, '2026-12-04')).toBeNull();
+  });
+});
+
+describe('kcalRange', () => {
+  const d = (localDate: string, kcal: number, extra: Partial<DayTotals> = {}): DayTotals => ({
+    localDate,
+    kcal,
+    protein: 0,
+    fat: 0,
+    carbs: 0,
+    entries: 1,
+    ...extra,
+  });
+  const today = '2026-12-12';
+
+  it('finds the lightest and heaviest averaged days, the latest of equal ones', () => {
+    expect(
+      kcalRange(
+        [
+          d('2026-12-05', 1800),
+          d('2026-12-06', 1500.2),
+          d('2026-12-07', 2200),
+          d('2026-12-08', 1499.8),
+          d('2026-12-09', 900, { incomplete: true }),
+          d('2026-12-10', 0, { entries: 0 }),
+          d(today, 3000),
+        ],
+        today,
+      ),
+    ).toEqual({
+      min: { localDate: '2026-12-08', kcal: 1499.8 },
+      max: { localDate: '2026-12-07', kcal: 2200 },
+    });
+  });
+
+  it('gives nothing below two different days', () => {
+    expect(kcalRange([d('2026-12-05', 1800)], today)).toBeNull();
+    expect(kcalRange([d('2026-12-05', 1800), d('2026-12-06', 1800.2)], today)).toBeNull();
   });
 });

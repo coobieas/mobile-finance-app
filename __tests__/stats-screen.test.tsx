@@ -464,6 +464,19 @@ describe('StatsScreen', () => {
     expect(screen.getByText('В среднем за день с тренировкой: 333 ккал')).toBeTruthy();
   });
 
+  it('names the lightest and heaviest days of the period', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1700);
+    await entry(addDays(today, -2), 2300);
+    await entry(addDays(today, -3), 1500);
+    await entry(today, 400);
+    await renderWithApp(<StatsScreen />, db);
+    const day = (n: number) => formatDayMonth(addDays(today, -n), today, 'ru');
+    expect(await screen.findByTestId('kcal-range')).toHaveTextContent(
+      `Меньше всего: 1500 ккал (${day(3)}), больше всего: 2300 ккал (${day(2)})`,
+    );
+  });
+
   it('shows how the measurements changed in the period', async () => {
     const today = toLocalDate();
     const cm = (waistCm: number | null, hipsCm: number | null) => ({
