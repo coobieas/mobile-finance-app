@@ -3,13 +3,22 @@ name: Android APK
 # Builds an installable release APK without EAS: push to the build/apk branch (or run it by
 # hand once this file is on main). The APK is signed with the debug key of the generated
 # project, so it is for testing on your own phone, not for Google Play.
+#
+# Every build is also published as a GitHub release with the bare .apk attached (no zip, no
+# GitHub login), so a phone can download it in the browser and open it in the package
+# installer. The newest one is always at
+# https://github.com/<owner>/<repo>/releases/latest/download/calories.apk
 on:
   push:
     branches: [build/apk]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
 
 jobs:
   apk:
@@ -31,12 +40,47 @@ jobs:
       # Google's mirror instead (see the script). Placed in init.d so included builds get it too.
       - name: Use a Maven Central mirror
         run: mkdir -p ~/.gradle/init.d && cp .github/gradle/central-mirror.gradle ~/.gradle/init.d/
-      - name: Build the release APK (arm64 phones)
+      # 64-bit and 32-bit ARM. Cheap phones and Android Go devices often run 32-bit Android even
+      # on a 64-bit chip, and an arm64-only APK does not install there.
+      - name: Build the release APK (64-bit and 32-bit ARM phones)
         working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      # Fails the build if the APK is not signed, and records the signature schemes, Android
+      # versions and CPU types in the release notes.
+      - name: Check the APK
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose "$apk" | grep -E '^(Verifies|Verified)' | tee apk-check.txt
+          "$tools/aapt2" dump badging "$apk" \
+            | grep -E '^(package|sdkVersion|targetSdkVersion|native-code)' | tee -a apk-check.txt
+          cp "$apk" calories.apk
       - uses: actions/upload-artifact@v4
         with:
           name: calories-android-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: calories.apk
           retention-days: 14
           if-no-files-found: error
+      - name: Publish the APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="apk-${GITHUB_RUN_NUMBER}"
+          {
+            echo "Тестовая сборка для Android 7.0 и новее (коммит ${GITHUB_SHA::7})."
+            echo "Подписана отладочным ключом: только для проверки на своём телефоне, не для Google Play."
+            echo
+            echo "Откройте calories.apk с телефона и нажмите «Установить». Если телефон спросит,"
+            echo "разрешите установку из этого источника (браузера или файлового менеджера)."
+            echo
+            echo '```'
+            cat apk-check.txt
+            echo '```'
+          } > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" calories.apk --clobber
+          else
+            gh release create "$tag" calories.apk --target "$GITHUB_SHA" \
+              --title "Тестовая сборка ${GITHUB_RUN_NUMBER}" --notes-file notes.md --latest
+          fi
