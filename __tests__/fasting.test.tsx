@@ -7,6 +7,7 @@ import DiaryScreen from '@/app/index';
 import ProfileScreen from '@/app/profile';
 import {
   fastState,
+  fastSummary,
   formatClock,
   lastPlan,
   parseStartTime,
@@ -95,6 +96,29 @@ describe('fasting model', () => {
     expect(parseStartTime('25:00', now)).toEqual({ error: 'invalid' });
     expect(parseStartTime('20:75', now)).toEqual({ error: 'invalid' });
     expect(parseStartTime('восемь', now)).toEqual({ error: 'invalid' });
+  });
+});
+
+describe('fasting summary', () => {
+  const fast = (start: number, end: number | null, targetHours = 16) => ({
+    startedAt: utc(start).toISOString(),
+    endedAt: end == null ? null : utc(end, 30).toISOString(),
+    targetHours,
+  });
+
+  it('counts finished fasts, the reached targets, the average and the longest', () => {
+    expect(fastSummary([fast(0, 16), fast(1, 13), fast(2, 20, 18)])).toEqual({
+      count: 3,
+      reached: 2,
+      averageMs: ((16.5 + 12.5 + 18.5) / 3) * HOUR,
+      longestMs: 18.5 * HOUR,
+    });
+  });
+
+  it('needs two finished fasts, and leaves one going on out', () => {
+    expect(fastSummary([])).toBeNull();
+    expect(fastSummary([fast(0, 16)])).toBeNull();
+    expect(fastSummary([fast(0, 16), fast(5, null)])).toBeNull();
   });
 });
 
@@ -280,6 +304,30 @@ describe('FastingScreen', () => {
     expect(await screen.findByText('Завершённых голоданий пока нет.')).toBeTruthy();
     // The next fast starts with the same plan.
     expect(screen.getByRole('radio', { name: '16 ч' }).props.accessibilityState.checked).toBe(true);
+  });
+});
+
+describe('fasting journal summary', () => {
+  it('sums up the journal from two finished fasts', async () => {
+    const first = await startFast(db, TEST_USER, hoursAgo(60), 16);
+    await endFast(db, first.id, hoursAgo(42));
+    const second = await startFast(db, TEST_USER, hoursAgo(30), 16);
+    await endFast(db, second.id, hoursAgo(16));
+    await renderWithApp(<FastingScreen />, db);
+
+    expect(
+      await screen.findByLabelText(
+        'Голоданий в журнале: 2, цель достигнута: 1. В среднем 16 ч 0 мин, самое долгое 18 ч 0 мин.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows no summary for a single fast', async () => {
+    const only = await startFast(db, TEST_USER, hoursAgo(30), 16);
+    await endFast(db, only.id, hoursAgo(13));
+    await renderWithApp(<FastingScreen />, db);
+    expect(await screen.findByText('Журнал голоданий')).toBeTruthy();
+    expect(screen.queryByTestId('fast-summary')).toBeNull();
   });
 });
 

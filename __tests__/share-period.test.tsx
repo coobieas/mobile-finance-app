@@ -7,6 +7,7 @@ import i18n from '@/i18n';
 import { addDays, toLocalDate } from '@/lib/local-date';
 import { addActivity } from '@/repositories/activity';
 import { addEntry, type DayTotals } from '@/repositories/diary';
+import { setNote } from '@/repositories/notes';
 import { saveProfile } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import { shareText } from '@/services/share-file';
@@ -115,6 +116,30 @@ describe('periodText with activity', () => {
     expect(text).not.toContain('999');
   });
 
+  it('puts the note of a day on one line under the day', () => {
+    const today = '2026-12-07';
+    const days = fillPeriod([day('2026-12-05', 2000)], today, '7');
+    const text = periodText(
+      {
+        days,
+        today,
+        locale: 'ru',
+        targetKcal: 1900,
+        summary: summarize(days, today),
+        notes: [
+          { localDate: '2026-12-05', text: 'Гости,\n  много сладкого ' },
+          { localDate: '2026-12-06', text: 'Болела голова' },
+        ],
+      },
+      i18n.t,
+    );
+    const lines = text.split('\n');
+    const at = lines.indexOf('5 дек., сб: 2000 ккал (Б 80 г, Ж 60 г, У 200 г)');
+    expect(lines[at + 1]).toBe('  Заметка: Гости, много сладкого');
+    expect(lines[at + 2]).toBe('6 дек., вс: нет записей');
+    expect(lines[at + 3]).toBe('  Заметка: Болела голова');
+  });
+
   it('says nothing about activity without workouts', () => {
     const today = '2026-12-07';
     const days = fillPeriod([day('2026-12-05', 2000)], today, '7');
@@ -220,6 +245,31 @@ describe('sharing from the stats screen', () => {
     const text = share.mock.calls[0]![0] as string;
     expect(text).toMatch(/: нет записей; активность: 300 ккал/);
     expect(text).toContain('Активность за период: сожжено 300 ккал (дней с тренировками: 1)');
+  });
+
+  it('adds the day notes of the period', async () => {
+    const today = toLocalDate();
+    await addEntry(db, {
+      userId: TEST_USER,
+      localDate: addDays(today, -1),
+      eatenAt: new Date().toISOString(),
+      meal: 'lunch',
+      foodRef: null,
+      name: 'Обед',
+      grams: null,
+      kcal: 1650,
+      protein: 100,
+      fat: 50,
+      carbs: 200,
+      method: 'manual',
+    });
+    await setNote(db, TEST_USER, addDays(today, -1), 'День рождения');
+    await renderWithApp(<StatsScreen />, db);
+    await fireEvent.press(
+      await screen.findByLabelText('Поделиться итогами за период текстом, например с диетологом'),
+    );
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0]![0]).toMatch(/: 1650 ккал .*\n  Заметка: День рождения\n/);
   });
 
   it('says so when the share sheet does not open', async () => {

@@ -16,6 +16,8 @@ export interface PeriodTextInput {
   summary: PeriodSummary;
   /** Burned kcal per day with activity, if the person logs workouts. */
   activity?: readonly { localDate: LocalDate; kcal: number }[];
+  /** Day notes, shown under their day on one line each. */
+  notes?: readonly { localDate: LocalDate; text: string }[];
 }
 
 /**
@@ -23,11 +25,14 @@ export interface PeriodTextInput {
  * line per day, oldest first, with calories and macros or "no entries", then the average of
  * finished days with entries and the norm. Today is marked as not over yet, and days logged
  * only in part as such, since the average leaves them out. Days with workouts name the burned
- * kcal, and the period's total follows the average.
+ * kcal, and the period's total follows the average. A day's note follows its line.
  */
 export function periodText(input: PeriodTextInput, t: TFunction): string {
   const { days, today, locale, summary } = input;
   const burned = new Map((input.activity ?? []).map((a) => [a.localDate, a.kcal]));
+  const notes = new Map(
+    (input.notes ?? []).map((n) => [n.localDate, n.text.replace(/\s+/g, ' ').trim()]),
+  );
   const oldest = days[days.length - 1].localDate;
   const newest = days[0].localDate;
   const lines = [
@@ -57,6 +62,8 @@ export function periodText(input: PeriodTextInput, t: TFunction): string {
         : t('sharePeriod.empty', { day });
     const kcal = burned.get(d.localDate);
     lines.push(kcal ? t('sharePeriod.withActivity', { line, kcal: formatNum(kcal) }) : line);
+    const note = notes.get(d.localDate);
+    if (note) lines.push(t('sharePeriod.note', { note }));
   }
   lines.push('');
   if (summary.average) {

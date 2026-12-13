@@ -86,6 +86,40 @@ export function summarize(days: DayTotals[], today: LocalDate): PeriodSummary {
   };
 }
 
+export interface KcalRange {
+  min: { localDate: LocalDate; kcal: number };
+  max: { localDate: LocalDate; kcal: number };
+}
+
+/**
+ * The lightest and the heaviest of the days the average covers (the latest of equal days);
+ * null below two such days or when they are all equal.
+ */
+export function kcalRange(days: DayTotals[], today: LocalDate): KcalRange | null {
+  const counted = days.filter((d) => countsForAverage(d, today));
+  if (counted.length < 2) return null;
+  let min = counted[0];
+  let max = counted[0];
+  for (const d of counted) {
+    const kcal = Math.round(d.kcal);
+    if (
+      kcal < Math.round(min.kcal) ||
+      (kcal === Math.round(min.kcal) && d.localDate > min.localDate)
+    )
+      min = d;
+    if (
+      kcal > Math.round(max.kcal) ||
+      (kcal === Math.round(max.kcal) && d.localDate > max.localDate)
+    )
+      max = d;
+  }
+  if (Math.round(min.kcal) === Math.round(max.kcal)) return null;
+  return {
+    min: { localDate: min.localDate, kcal: min.kcal },
+    max: { localDate: max.localDate, kcal: max.kcal },
+  };
+}
+
 /** The days marked as logged only in part among the totals. */
 export function incompleteDates(days: DayTotals[]): ReadonlySet<LocalDate> {
   return new Set(days.filter((d) => d.incomplete).map((d) => d.localDate));

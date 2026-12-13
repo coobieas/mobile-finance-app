@@ -7,6 +7,7 @@ import { formatDayMonth, weekdayName } from '@/lib/format';
 import { addDays, fromLocalDate, toLocalDate } from '@/lib/local-date';
 import { addActivity, deleteActivity } from '@/repositories/activity';
 import { addEntry } from '@/repositories/diary';
+import { setMeasurementsForDay } from '@/repositories/measurements';
 import { saveProfile, setActivityToTarget, setWaterGoal } from '@/repositories/profile';
 import type { Db } from '@/repositories/types';
 import { addWater } from '@/repositories/water';
@@ -461,6 +462,54 @@ describe('StatsScreen', () => {
     expect(await screen.findByLabelText('Активность за период: сожжено 1000 ккал')).toBeTruthy();
     expect(screen.getByText('Дней с тренировками: 3 из 30')).toBeTruthy();
     expect(screen.getByText('В среднем за день с тренировкой: 333 ккал')).toBeTruthy();
+  });
+
+  it('names the lightest and heaviest days of the period', async () => {
+    const today = toLocalDate();
+    await entry(addDays(today, -1), 1700);
+    await entry(addDays(today, -2), 2300);
+    await entry(addDays(today, -3), 1500);
+    await entry(today, 400);
+    await renderWithApp(<StatsScreen />, db);
+    const day = (n: number) => formatDayMonth(addDays(today, -n), today, 'ru');
+    expect(await screen.findByTestId('kcal-range')).toHaveTextContent(
+      `Меньше всего: 1500 ккал (${day(3)}), больше всего: 2300 ккал (${day(2)})`,
+    );
+  });
+
+  it('shows how the measurements changed in the period', async () => {
+    const today = toLocalDate();
+    const cm = (waistCm: number | null, hipsCm: number | null) => ({
+      waistCm,
+      hipsCm,
+      chestCm: null,
+    });
+    await setMeasurementsForDay(db, TEST_USER, addDays(today, -40), cm(90, 100));
+    await setMeasurementsForDay(db, TEST_USER, addDays(today, -6), cm(86.5, 99));
+    await setMeasurementsForDay(db, TEST_USER, addDays(today, -1), cm(85, null));
+    await renderWithApp(<StatsScreen />, db);
+
+    expect(await screen.findByText('Талия: −1,5 см')).toBeTruthy();
+    // Hips were measured once in these 7 days.
+    expect(screen.queryByText(/^Бёдра:/)).toBeNull();
+    await fireEvent.press(screen.getByText('Объёмы тела'));
+    expect(router.push).toHaveBeenCalledWith('/measurements');
+
+    await fireEvent.press(screen.getByRole('radio', { name: '90 дней' }));
+    expect(await screen.findByText('Талия: −5 см')).toBeTruthy();
+    expect(screen.getByText('Бёдра: −1 см')).toBeTruthy();
+  });
+
+  it('shows no measurements card without two measurements in the period', async () => {
+    await entry(addDays(toLocalDate(), -1), 1800);
+    await setMeasurementsForDay(db, TEST_USER, addDays(toLocalDate(), -2), {
+      waistCm: 80,
+      hipsCm: null,
+      chestCm: null,
+    });
+    await renderWithApp(<StatsScreen />, db);
+    expect(await screen.findByTestId('average-kcal')).toBeTruthy();
+    expect(screen.queryByTestId('measure-stats')).toBeNull();
   });
 
   it('shows nothing about activity to people who do not log it', async () => {

@@ -78,3 +78,32 @@ export function parseStartTime(text: string, now: Date): StartTimeResult {
   if (at.getTime() > now.getTime()) at.setDate(at.getDate() - 1);
   return { at };
 }
+
+/** The journal summary appears from this many finished fasts: one fast needs no average. */
+export const FAST_SUMMARY_MIN = 2;
+
+export interface FastSummary {
+  count: number;
+  /** Fasts that lasted to their target. */
+  reached: number;
+  averageMs: number;
+  longestMs: number;
+}
+
+/** Totals of finished fasts for the journal; null below `FAST_SUMMARY_MIN`. */
+export function fastSummary(
+  fasts: readonly Pick<Fast, 'startedAt' | 'endedAt' | 'targetHours'>[],
+): FastSummary | null {
+  const done = fasts.filter((f) => f.endedAt != null);
+  if (done.length < FAST_SUMMARY_MIN) return null;
+  let reached = 0;
+  let total = 0;
+  let longestMs = 0;
+  for (const f of done) {
+    const state = fastState(f, new Date(f.endedAt!));
+    if (state.reached) reached += 1;
+    total += state.elapsedMs;
+    longestMs = Math.max(longestMs, state.elapsedMs);
+  }
+  return { count: done.length, reached, averageMs: total / done.length, longestMs };
+}
